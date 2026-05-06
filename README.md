@@ -2,65 +2,49 @@
 
 <p align="center">
   <a href="VERSION"><img alt="Version" src="https://img.shields.io/badge/version-0.1.18.1-0A66C2?style=for-the-badge"></a>
-  <a href="#tech-stack"><img alt="Tech Stack" src="https://img.shields.io/badge/stack-C%2B%2B20%20%7C%20Qt6%20Widgets-00599C?style=for-the-badge"></a>
-  <a href="#build-and-run"><img alt="Build" src="https://img.shields.io/badge/build-Meson%20%2B%20Ninja-4C8EDA?style=for-the-badge"></a>
+  <a href="https://github.com/themuffinator/PakFu/releases/latest"><img alt="Download PakFu" src="https://img.shields.io/badge/download-Latest%20Release-2EA44F?style=for-the-badge"></a>
   <a href="#overview"><img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-444444?style=for-the-badge"></a>
   <a href="#cli-quick-reference"><img alt="Interface" src="https://img.shields.io/badge/interface-GUI%20%2B%20CLI-1F6FEB?style=for-the-badge"></a>
+  <a href="docs/BUILDING.md"><img alt="Build system" src="https://img.shields.io/badge/build-Meson%20%2B%20Ninja-4C8EDA?style=for-the-badge"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-GPLv3-2EA44F?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <a href="docs/SUPPORT_MATRIX.md"><img alt="Support Matrix" src="https://img.shields.io/badge/docs-Support%20Matrix-6F42C1?style=for-the-badge"></a>
+  <a href="docs/CLI.md"><img alt="CLI Docs" src="https://img.shields.io/badge/docs-CLI-444444?style=for-the-badge"></a>
+  <a href="docs/TECHNICAL_OVERVIEW.md"><img alt="Technical Overview" src="https://img.shields.io/badge/docs-Technical%20Overview-444444?style=for-the-badge"></a>
   <a href="https://github.com/themuffinator/PakFu/actions/workflows/pr-ci.yml"><img alt="PR CI" src="https://img.shields.io/github/actions/workflow/status/themuffinator/PakFu/pr-ci.yml?label=PR%20CI&style=for-the-badge"></a>
   <a href="https://github.com/themuffinator/PakFu/actions/workflows/nightly.yml"><img alt="Nightly" src="https://img.shields.io/github/actions/workflow/status/themuffinator/PakFu/nightly.yml?label=nightly&style=for-the-badge"></a>
-  <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/status-active%20development-CF8E1D?style=for-the-badge"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/themuffinator/PakFu/releases"><img alt="Download" src="https://img.shields.io/badge/download-GitHub%20Releases-2EA44F?style=for-the-badge"></a>
-  <a href="docs/DEPENDENCIES.md"><img alt="Dependencies" src="https://img.shields.io/badge/docs-Dependencies-444444?style=for-the-badge"></a>
-  <a href="docs/RELEASES.md"><img alt="Release Policy" src="https://img.shields.io/badge/docs-Release%20Policy-444444?style=for-the-badge"></a>
-  <a href="docs/CREDITS.md"><img alt="Credits" src="https://img.shields.io/badge/docs-Credits-6F42C1?style=for-the-badge"></a>
+  <img alt="PakFu logo" src="assets/img/logo.png" width="390">
 </p>
+
+<h3 align="center">Browse classic game packages, view assets instantly, and convert content without losing the thread.</h3>
 
 <p align="center">
-  <img alt="PakFu logo" src="assets/img/logo.png" width="420" />
+  <a href="https://github.com/themuffinator/PakFu/releases/latest"><strong>Download Latest Release</strong></a>
+  &nbsp;|&nbsp;
+  <a href="docs/BUILDING.md"><strong>Build From Source</strong></a>
+  &nbsp;|&nbsp;
+  <a href="docs/CLI.md"><strong>Automate With CLI</strong></a>
 </p>
 
-Step into the PakFu dojo: your Sensei demands tidy archives, sharp tools, and workflows you can repeat without hesitation. Respect the palettes, mount containers within containers, and keep your mod workbench disciplined. Train with the GUI for comfort, or the CLI for speed.
+PakFu is a cross-platform archive manager, asset viewer, and conversion workbench for idTech-era and adjacent games. It gives modders, archivists, and curious players a fast way to open game packages, inspect what is inside, view assets in context, convert useful output, extract or rebuild content, and run repeatable command-line jobs.
 
-PakFu is a cross-platform archive manager and asset viewer for idTech-era and adjacent game formats. It is built with modern C++ and Qt6, and it keeps both GUI and CLI workflows first-class.
-
-## Getting Started
-
-Pick the path that matches what you want to do first:
-
-| Goal | Start here |
-|---|---|
-| Install or update PakFu | Download the latest Windows, macOS, or Linux package from [GitHub Releases](https://github.com/themuffinator/PakFu/releases). Prefer the installer for your platform unless you specifically want a portable copy. |
-| Open archives in the GUI | Launch PakFu, add or auto-detect your game installation, then open a `.pak`, `.pk3`, `.pk4`, `.zip`, `.wad`, supported resource archive, or folder. |
-| Use PakFu from scripts | Run `pakfu --cli --help`, then see the [CLI quick reference](#cli-quick-reference) for listing, extracting, validating, converting, and update checks. |
-| Build from source | Install the [dependencies](docs/DEPENDENCIES.md), then follow [Build and Run](#build-and-run). |
-
-Release packages follow a consistent shape:
-- Windows: `installer.msi` (recommended) or `portable.zip`
-- macOS: `installer.pkg` (recommended) or `portable.zip`
-- Linux: `installer.AppImage` (recommended) or `portable.tar.gz`
-
-The Linux portable archive is a deployed runtime tree with Qt and non-Qt
-runtime libraries bundled. After extracting it, run `./pakfu` from the extracted
-directory.
-
-PakFu can also check for updates at runtime (GUI) and via CLI (`--check-updates`).
-Every installer and portable package includes an offline HTML user guide in a
-`Documentation` folder (or the platform's app documentation location). The guide
-is generated from the user-facing sections of this README, so packaged help stays
-aligned without carrying build instructions or repository maintenance notes.
+Use the GUI when you want to browse archives, preview media, and convert selected assets quickly. Use the CLI when you want the same archive and conversion tools in scripts, build pipelines, or QA checks.
 
 <details>
   <summary><strong>Table of Contents</strong></summary>
 
-- [Getting Started](#getting-started)
 - [Overview](#overview)
+- [Getting Started](#getting-started)
+- [Game Support](#game-support)
+- [Download](#download)
 - [Highlights](#highlights)
+- [View And Convert Assets](#view-and-convert-assets)
 - [Supported Formats](#supported-formats)
-- [Build and Run](#build-and-run)
 - [CLI Quick Reference](#cli-quick-reference)
 - [GUI Workflow](#gui-workflow)
 - [Installations (Game Profiles)](#installations-game-profiles)
@@ -68,339 +52,194 @@ aligned without carrying build instructions or repository maintenance notes.
 - [Environment Variables](#environment-variables)
 - [Documentation](#documentation)
 - [Credits](#credits)
-- [Tech Stack](#tech-stack)
 - [License](#license)
 
 </details>
 
 ## Overview
 - Current version: `0.1.18.1` (see `VERSION`).
-- Cross-platform targets: Windows, macOS, Linux.
-- Build system: Meson + Ninja.
-- UI framework: Qt6 Widgets.
-- Primary focus: browse, inspect, preview, extract, and rebuild archive content with a documented CLI.
-- Project state: active development with frequent feature updates.
+- Platforms: Windows, macOS, and Linux.
+- Interfaces: a Qt desktop app for day-to-day work and a documented CLI for automation.
+- Main jobs: open archives, inspect contents, view media and game assets, convert assets, extract selections, rebuild packages, and validate package health.
+- Project state: active development, with releases and nightly builds published through GitHub.
+
+## Getting Started
+
+| Goal | Start here |
+|---|---|
+| Install PakFu | Get the newest packaged build from [Latest Release](https://github.com/themuffinator/PakFu/releases/latest), or browse [all releases](https://github.com/themuffinator/PakFu/releases). |
+| Open an archive | Launch PakFu, choose or auto-detect an installation profile, then use **File -> Open Archive...**, **Quick Inspect Archive**, drag-and-drop, or shell Open With. |
+| View or convert assets | Select entries in Archive View to inspect assets in the right-side Insights pane, then convert selected files from the GUI or with `pakfu --cli --convert`. |
+| Automate a job | Run `pakfu --cli --help`, then use the [CLI reference](docs/CLI.md) for extraction, validation, conversion, manifests, and update checks. |
+| Build from source | Follow [Building PakFu](docs/BUILDING.md) for toolchains, Meson setup, tests, packaging, and parser-hardening builds. |
+| Check technical support | Use the [Support Matrix](docs/SUPPORT_MATRIX.md) for the current archive, preview, inspector, conversion, and filetype contract. |
+
+## Game Support
+
+PakFu is built around named game profiles rather than generic archive guesses. Profiles help the app choose palettes, resolve companion files, remember launch/install paths, and make previews and conversions feel aware of the game you are working with.
+
+| Family | Supported game profiles |
+|---|---|
+| Quake and GoldSrc | Quake, Quake Rerelease, Half-Life, Quake II, Quake II Rerelease, Quake II RTX, Quake III Arena, Quake Live, Quake 4 |
+| Doom and Raven classics | DOOM, DOOM II, Final DOOM, Heretic, Hexen, Strife, Heretic II |
+| Wolfenstein, Jedi, and Elite Force | Return to Castle Wolfenstein, Wolfenstein: Enemy Territory, Star Wars Jedi Knight II: Jedi Outcast, Star Wars Jedi Knight: Jedi Academy, Star Trek Voyager: Elite Force, Star Trek: Elite Force II |
+| Ritual, Xatrix, Ion Storm, and related titles | SiN Gold, Kingpin: Life of Crime, Daikatana, Anachronox, Heavy Metal: F.A.K.K.2, American McGee's Alice |
+| idTech 4 era | Doom 3, Doom 3: BFG Edition, Prey, Enemy Territory: Quake Wars |
+| Community and idTech-adjacent releases | Gravity Bone, Thirty Flights of Loving, Warsow, Warfork, World of Padman |
+
+Filetype-level behavior is intentionally kept in the technical docs so this README can stay focused on what PakFu helps you do. See [Supported Formats](#supported-formats) for the quick doorway into that detail.
+
+## Download
+
+Get the latest packaged build from [GitHub Releases](https://github.com/themuffinator/PakFu/releases/latest).
+
+| Platform | Recommended package | Portable package | Notes |
+|---|---|---|---|
+| Windows | `installer.msi` | `portable.zip` | The installer is the easiest path for regular desktop use. |
+| macOS | `installer.pkg` | `portable.zip` | App bundles include the packaged user guide. |
+| Linux | `installer.AppImage` | `portable.tar.gz` | The portable archive includes a deployed runtime tree. Run `./pakfu` after extracting. |
+
+PakFu can check for updates from the desktop app and from the CLI with `--check-updates`.
 
 ## Highlights
-- Archive and folder support in both GUI and CLI.
-- Dedicated standalone viewer windows for image, video, audio, and model files.
-- Persistent Workspace tab for installations, open archives, recent files, global search, changed assets, dependency hints, validation, and runtime capability status.
-- Sidebar-driven Workspace lenses and a top-level Quick Open/Search box (`Ctrl+K`) for faster archive, file, and workspace lookup.
-- Nested container mounting (open archives inside archives).
-- One-click `Extract Selected` and `Extract All` workflows for the active archive tab.
-- Conversion workspace for selected assets with category tabs (images, video, archives, models, sound, maps, text, other), output layout controls, and overwrite policy backed by the same conversion engine as the CLI.
-- Manifest-driven extension commands with capability negotiation and GUI import/write-back outputs.
-- An installable `pakfu_core` static library with public headers and pkg-config metadata for non-UI archive, format, search, game-profile, and extension code.
-- Image conversion supports input from all supported image preview formats, including Heretic II `m8` and `m32` textures, and output to all supported image-writer formats (`png`, `jpg`, `jpeg`, `bmp`, `gif`, `tga`, `tif`, `tiff`, `pcx`, `wal`, `swl`, `mip`, `lmp`, `ftx`, `dds`) with format-aware settings (quality, compression, mip level/all mips, palette source/target, dithering, alpha threshold, embedded palette where applicable).
-- Media/map conversion includes CIN/ROQ frame and WAV audio export, IDWAV-to-WAV decode, backend-only media copy/metadata fallback, BSP-to-MAP export, and Doom IWAD/PWAD map lump export to UDMF/TEXTMAP `.map`.
-- Preview overviews surface asset context such as palette provenance, model companion files, shader texture dependency resolution, active 3D renderer state, and preview fallback notes.
-- Bitmap `.fontdat` previews resolve sibling atlas images and render the full 256-character set as an atlas-backed specimen.
-- Archive previews can be detached into a separate window and docked back into the archive tab.
-- Heavy previews report timing profiles, reuse cached temp exports for repeated media/model previews, and cap BSP texture resolution work for very large maps.
-- Headless automation covers validation, package comparison/diffing, asset graph export, reproducibility manifests, extension diagnostics, and platform integration reports.
-- Modern platform-native open/save/folder dialogs with standard breadcrumbs/bookmarks and robust cross-platform behavior.
-- 3D preview renderer selection with Vulkan/OpenGL behavior and fallback.
-- Fly camera controls for 3D preview (`Right Mouse + WASD`, `Q/E`, mouse wheel speed, `Shift` faster, `Ctrl` slower, `F` frame, `R`/`Home` reset).
-- Auto-detection and management of per-game installation profiles, including Heretic II `base/htic2-*.pak` gamepacks.
-- Built-in update checks via GitHub Releases.
-- Integrated crash reporting with session logs and Windows minidumps.
-- Cross-platform shell integration: Windows Open With registration, Linux desktop/MIME metadata, macOS document types, and per-format icon sets.
+- Open folders and classic package families used across Quake, Doom, GoldSrc, Raven, Ritual, and idTech-derived games.
+- Browse large packages with multiple view modes, async thumbnails, global search, recent files, and persistent workspace state.
+- Mount archives inside archives so nested packages can be inspected without manual extraction first.
+- Preview images, textures, models, maps, fonts, scripts, audio, video, cinematics, sprites, and binary metadata summaries.
+- Detach previews into standalone windows, then dock them back when you are done inspecting.
+- Convert selected assets from the GUI or CLI, including image formats, palette-aware texture formats, CIN/ROQ frames, WAV audio, and best-effort map exports.
+- Extract selected files or whole archives, then rebuild selected content into new package files with `Save As`.
+- Keep official archives safer with Pure PAK Protector, enabled by default for protected package workflows.
+- Manage per-game installation profiles with auto-detection for the games listed in [Game Support](#game-support).
+- Discover extension commands from manifests and run external tools with declared capabilities.
+- Use platform integration where available: file associations, native file dialogs, installers, update checks, and packaged offline help.
+
+## View And Convert Assets
+
+PakFu is meant to be useful before you extract anything. Open a package, pick an entry, and the app routes it to the right preview or inspector: textures, images, scripts, maps, models, audio, cinematics, fonts, sprites, and metadata all live in the same workspace.
+
+Conversion is just as direct. Select assets in the GUI and convert them from the menu or context actions, or use `pakfu --cli --convert` for batch jobs. PakFu can turn game textures into normal image files, export frames from built-in cinematic decoders, decode supported game audio to WAV, and produce best-effort map exports where the format supports it.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/readme/pakfu-workspace-screenshot.png" alt="PakFu workspace showing a Quake II installation profile" width="100%">
+    </td>
+    <td width="50%">
+      <img src="docs/assets/readme/pakfu-archive-screenshot.png" alt="PakFu archive view showing folders inside a sample package" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td><strong>Workspace</strong><br>Pick a game profile, open archives, inspect recent work, and keep validation, capabilities, changes, and search close at hand.</td>
+    <td><strong>Archive View</strong><br>Browse package contents, search paths, mount nested archives, preview selected assets, and send selections into extraction or conversion workflows.</td>
+  </tr>
+</table>
 
 ## Supported Formats
 
-For the fixture-backed support contract and current verification status, see
-[`docs/SUPPORT_MATRIX.md`](docs/SUPPORT_MATRIX.md). The tables below are the
-quick reference.
+The README keeps this high-level: PakFu opens game packages, previews common game-asset families, extracts content, converts supported assets, and rebuilds writable package formats.
 
-### Archive And Container Support
-| Type | Extensions | Open/List | Extract | Save/Rebuild |
-|---|---|---|---|---|
-| Folder input | directory path | Yes | Yes | N/A |
-| PAK/SIN | `pak`, `sin` | Yes | Yes | Yes |
-| ZIP family | `zip`, `pk3`, `pk4`, `pkz` | Yes | Yes | Yes |
-| Quake Live Beta encrypted PK3 | `pk3` (XOR-obfuscated) | Yes (auto-detect/decode) | Yes | Yes (encode/decode via Save As) |
-| Doom 3 BFG resources | `resources` | Yes | Yes | No |
-| WAD2 | `wad`, `wad2` | Yes | Yes | Yes |
-| WAD3 | `wad3` | Yes | Yes | No |
-| Doom IWAD/PWAD | `wad` | Yes | Yes | No |
+The detailed filetype tables live in the technical docs:
 
-### Preview And Inspector Support
-- Images:
-  - Core: `pcx`, `wal`, `png`, `tga`, `jpg`
-  - Also supported: `jpeg`, `bmp`, `gif`, `tif`, `tiff`, `swl`, `m8`, `m32`, `mip`, `lmp`, `dds`, `ftx`
-- Audio:
-  - Core: `wav`, `ogg`
-  - Also supported: `mp3`, `idwav` (Doom 3 BFG; converted to WAV for playback when payload codec is supported)
-- Video:
-  - Core: `cin`, `roq`
-  - Also supported: `bik`, `ogv`, `mp4`, `mkv`, `avi`, `webm`
-- Models:
-  - `mdl`, `md2`, `fm`, `md3`, `mdc`, `md4`, `mdr`, `skb`, `skd`, `mdm`, `glm`, `iqm`, `md5mesh`, `tan`, `obj`, `lwo`
-- idTech inspectors and metadata views:
-  - `spr`, `sp2`/`spr2`, `bk`, `os`, `dm2`, `aas`, `qvm`, `progs.dat`, `tag`, `mdx`, `mds`, `skc`, `ska`, `ttf`, `otf`, `fontdat`
-- idTech4 maps:
-  - `.proc` compiled render descriptions load as 3D geometry previews with `.mtr` material-to-texture resolution where companion material/image files are present.
-  - `.map` source files open as text/metadata inspections.
-- Text and script assets:
-  - Core: `cfg` and similar plain-text config/script files
-  - Includes many common idTech-family script formats (`shader`, `menu`, `def`, `mtr`, `map`, `proc`, `ent`, `qc`, and others)
-
-Notes:
-- Multimedia playback support depends on the installed Qt Multimedia backend and codecs.
-- `cin` and `roq` are also handled by built-in cinematic decoders.
-- Some indexed formats (`wal`, `mip`, selected `lmp` cases) use game palettes when required; Heretic II `m8`, SiN `swl`, paletted PCX/TGA, and embedded-palette MIP/LMP cases can feed palette conversion, while Heretic II `m32` textures store RGBA pixels.
-- Heretic II `bk` book sprites composite referenced `.m8` tiles, while `os` dynamic scripts are binary bytecode and open as metadata/opcode previews.
-- `.fontdat` bitmap fonts parse 256 glyph metrics and resolve sibling atlas images such as `.png` or `.tga` for full character-set previews and CLI preview export.
-- BSP inspector/preview supports Heretic II `IBSP`/converted `QBSP` maps with `.m32`/`.m8` texture resolution, plus Quake 3-derived families including FAKK variants used by Heavy Metal: F.A.K.K.2 and American McGee's Alice (`FAKK` v42 checksum-header BSPs). Conversion can export best-effort `.map` files, with Quake-family lineage credited to ericw-tools `bsputil` and Quake III-family lineage credited to NetRadiant-Custom/Q3Map2.
-- idTech4 `.proc` compiled render descriptions render geometry in the 3D preview and scan `.mtr` declarations for texture resolution; `.map` source files remain text/metadata inspections, and collision-map rendering is not claimed.
-
-## Build and Run
-
-### Prerequisites
-- C++20 toolchain
-- Meson + Ninja
-- Qt6 (Core, Gui, Network, Widgets, OpenGL, OpenGLWidgets, Multimedia, MultimediaWidgets)
-- Windows: `DbgHelp` (system library, used for crash reporting)
-
-The Vulkan 3D preview renderer is optional at build time. If Qt private RHI
-headers are unavailable, Meson builds the OpenGL preview path instead; use
-`-Dvulkan_preview=enabled` to require Vulkan or `-Dvulkan_preview=disabled` to
-force the portable OpenGL-only build.
-
-See `docs/DEPENDENCIES.md` for full dependency details and packaging toolchain requirements.
-
-### Windows Helper Build
-```powershell
-pwsh -NoProfile -File scripts/meson_build.ps1
-```
-
-### Manual Build (All Platforms)
-```sh
-meson setup builddir --backend ninja
-meson compile -C builddir
-```
-
-### Core Library Target
-```sh
-meson compile -C builddir pakfu_core
-meson test -C builddir core-api-smoke
-```
-
-Installed builds publish `pakfu_core`, the public header set under
-`include/pakfu`, and `pakfu_core.pc` metadata for helper tools that want to reuse
-PakFu's non-UI archive and asset-format surface.
-
-### Parser Hardening Build
-For parser hardening smoke tests with libFuzzer + sanitizers:
-```sh
-CC=clang CXX=clang++ meson setup builddir-fuzz --backend ninja --buildtype=debugoptimized -Dvulkan_preview=disabled -Dfuzzing=enabled -Db_sanitize=address,undefined
-meson test -C builddir-fuzz --print-errorlogs
-```
-
-### Run
-```sh
-./builddir/src/pakfu
-./builddir/src/pakfu --cli --help
-```
-
-Windows:
-```powershell
-.\builddir\src\pakfu.exe
-.\builddir\src\pakfu.exe --cli --help
-```
+- [Support Matrix](docs/SUPPORT_MATRIX.md) is the current support contract for archive, preview, inspector, and conversion behavior.
+- [Technical Overview: Filetype And Format Details](docs/TECHNICAL_OVERVIEW.md#filetype-and-format-details) explains the filetype-level implementation details, backend dependencies, palette behavior, and read-only limits.
 
 ## CLI Quick Reference
+
 Usage:
+
 ```text
 pakfu[.exe] --cli [options] [archive-or-folder]
 ```
 
-Core actions:
-- `-l, --list` : list entries.
-- `-i, --info` : show archive summary.
-- `-x, --extract` : extract entries (`-o, --output <dir>` optional).
-- `--save-as <archive>` : rebuild selected entries into a new archive.
-- `--validate` : validate archive paths, duplicate names, readability, dependency hints, and known idTech4 material/PROC relationships.
-- `--compare <archive-or-folder>` : compare selected content against another package; returns `1` when content differs and `2` on errors.
-- `--asset-graph <text|json|dot>` : export a dependency graph with archive hints, `.mtr` material declarations, and `.proc` material/texture relationships.
-- `--package-manifest <text|json>` : export a reproducibility manifest with sorted entry paths, sizes, mtimes, and SHA-256 hashes.
-- `--convert <format>` : convert selected assets through the shared conversion backend. Image outputs include `png`, `jpg`, `bmp`, `gif`, `tga`, `tiff`, `pcx`, `wal`, `swl`, `mip`, `lmp`, `ftx`, `dds`; sound/map/video targets include `wav`, `map`, `txt`, and frame export formats.
-- Conversion controls: `--convert-kind image|sound|video|map|archive|model|text|other|auto`, `--palette-source adaptive|quake1|quake2|embedded|game`, `--palette-target adaptive|quake1|quake2|embedded|game`, `--dither on|off`, `--alpha-threshold <0..255>`, `--mip-level <n|all>`, `--bsp-decompile-mode best|geomonly|entities|hull`, `--video-frames png|jpg`, `--frame-step <n>`, `--export-audio`.
-- `--preview-export <entry>` : export the CLI preview rendition of one entry; images and `.fontdat` character charts write image files, text and binary entries write bytes.
-- `--list-plugins` : list discovered extension commands.
-- `--plugin-report` : print extension search roots, trust scope, manifest warnings, and per-command capability notes.
-- `--run-plugin <plugin[:command]>` : run one extension command against the loaded archive.
-- `--platform-report` : print platform paths, Qt/runtime metadata, extension state, installation profiles, and shell-integration expectations.
-- `--check-updates` : query GitHub Releases.
-- `--qa-practical` : run practical archive-ops smoke QA (selection/marquee/modifier checks).
+Common commands:
 
-Archive selection and mounting:
-- `--entry <path>` : limit archive actions to an exact archive entry. Repeat for multiple entries.
-- `--prefix <dir>` : limit archive actions to entries under a directory prefix. Repeat for multiple prefixes.
-- `--mount <entry>` : mount a nested archive entry first, then run the requested action against the mounted archive.
-- `--plugin-dir <dir>` : add an extension search directory (repeat for more than one).
-
-Save-as options:
-- `--format <pak|sin|zip|pk3|pk4|pkz|wad|wad2>` : choose the output archive format. If omitted, PakFu infers it from `--save-as`.
-- `--quakelive-encrypt-pk3` : write ZIP-family `--save-as` output with Quake Live Beta PK3 encryption.
-
-Installation profile actions:
-- `--list-game-installs`
-- `--auto-detect-game-installs`
-- `--select-game-install <selector>`
-
-Legacy aliases still accepted:
-- `--list-game-sets`
-- `--auto-detect-game-sets`
-- `--select-game-set <selector>`
-
-Update source overrides:
-- `--update-repo <owner/name>`
-- `--update-channel <stable|beta|dev>` (full releases only; prereleases are ignored)
-
-Examples:
 ```sh
-./builddir/src/pakfu --cli --info path/to/archive.pk3
-./builddir/src/pakfu --cli --list path/to/archive.wad
-./builddir/src/pakfu --cli --extract -o out_dir path/to/archive.resources
-./builddir/src/pakfu --cli --extract --prefix maps -o maps_out path/to/archive.pk3
-./builddir/src/pakfu --cli --validate path/to/archive.pk4
-./builddir/src/pakfu --cli --compare rebuilt.pk3 path/to/source.pk3
-./builddir/src/pakfu --cli --asset-graph json -o graph.json path/to/archive.pk4
-./builddir/src/pakfu --cli --package-manifest json -o manifest.json path/to/archive.pk3
-./builddir/src/pakfu --cli --save-as mod_subset.pk3 --format pk3 --prefix textures path/to/archive.pk3
-./builddir/src/pakfu --cli --convert png --prefix textures -o converted_textures path/to/archive.pk3
-./builddir/src/pakfu --cli --preview-export gfx/conback.lmp -o previews path/to/pak0.pak
-./builddir/src/pakfu --cli --mount nested/maps.pk3 --list path/to/archive.pk3
-./builddir/src/pakfu --cli --list-plugins
-./builddir/src/pakfu --cli --plugin-report --plugin-dir examples/extensions/metadata-dump
-./builddir/src/pakfu --cli --run-plugin example:inspect-cfg --entry scripts/autoexec.cfg path/to/archive.pk3
-./builddir/src/pakfu --cli --platform-report
-./builddir/src/pakfu --cli --check-updates
-./builddir/src/pakfu --cli --qa-practical
-./builddir/src/pakfu --cli --list-game-installs
-./builddir/src/pakfu --cli --auto-detect-game-installs
-./builddir/src/pakfu --cli --select-game-install quake2
+pakfu --cli --info pak0.pak
+pakfu --cli --list pak0.pak
+pakfu --cli --extract --prefix maps -o maps_out pak0.pak
+pakfu --cli --validate pak0.pak
+pakfu --cli --compare rebuilt.pk3 source.pk3
+pakfu --cli --convert png --prefix textures -o converted_textures source.pk3
+pakfu --cli --asset-graph json -o graph.json source.pk4
+pakfu --cli --package-manifest json -o manifest.json source.pk3
+pakfu --cli --preview-export gfx/conback.lmp -o previews pak0.pak
+pakfu --cli --mount nested/maps.pk3 --list source.pk3
+pakfu --cli --check-updates
 ```
 
+The complete command surface, options, examples, and exit-code notes live in the [CLI Reference](docs/CLI.md).
+
 ## GUI Workflow
-- Main modes:
-  - Archive View
-  - Image Viewer
-  - Video Viewer
-  - Audio Viewer
-  - Model Viewer
-- Opening behavior:
-  - Opening a supported media/model file can launch its dedicated viewer window.
-  - Opening an archive defaults to Quick Inspect in place. Preferences can re-enable the archive-open prompt or choose install-copy/move behavior.
-- Navigation:
-  - In standalone viewers, mouse wheel and arrow keys cycle sibling files in the same folder.
-  - Fullscreen toggles with `F11`, middle mouse, or platform fullscreen shortcut.
-- Preferences:
-  - The Preferences page shows everyday appearance, workspace/archive, and update settings first, with an Advanced toggle for preview/rendering controls.
-  - Preview preferences include renderer, FOV, grid/background, wireframe/textured defaults, BSP lightmaps, model smoothing, animation playback, image transparency/background, image layout, and text wrapping.
-  - Preview changes apply to open archive tabs and standalone viewer windows without restarting PakFu.
-- Archive operations:
-  - Non-blocking archive-operation hints and successful extract/convert completion messages appear in the status bar so browsing context stays intact.
-  - Archive details, list, icon, and gallery views are backed by a shared Qt model/view listing with sorting, selection restore, drag/drop, previews, and async thumbnails.
-  - Drag-and-drop import/export across directories and tabs, plus file/folder drops from external applications.
-  - Drag modifier keys: hold `Shift` to request move; hold `Ctrl/Cmd` (or `Option` on macOS) to force copy. Cross-application drops are copy.
-  - Move semantics work across open tabs via drag or cut/paste when the source tab is editable; otherwise operations safely fall back to copy.
-  - Locked/read-only archive states (Pure PAK protector, mounted container views, folder views) disallow import drops and disable cut/paste-style modification actions.
-  - Name collisions during add/import/rename prompt for `Overwrite`, `Keep Both`, `Skip`, or `Cancel` (with apply-to-remaining support).
-  - Multi-selection follows platform conventions: `Shift` range selection, `Ctrl`/`Cmd` toggle selection, marquee/rubber-band selection in icon/list views, and `Ctrl`/`Cmd`+`A` for Select All.
-  - Shell-open paths from Explorer/Finder/file managers route through the same open flow as drag/drop, including directories, archive tabs, and standalone viewers.
-  - Double-click nested container files to mount and browse in-place.
-  - Multiple nested layers are supported.
-  - `File` menu and context menu actions support `Extract Selected`, `Extract All` (archive views), and `Convert Selected Assets...`.
-  - The `Extensions` menu discovers manifest-backed external tools, validates the current archive selection before launch, and can import extension-generated files as pending archive changes.
-- Safety:
-  - Pure PAK Protector is enabled by default for official archives (read-only protection with Save As workflow).
+- Start from the Workspace tab to manage game installations, recent files, open archives, changed assets, validation checks, runtime capabilities, and global search.
+- Open archives, folders, or standalone media files from the File menu, drag and drop, shell integration, or recent files.
+- Use Quick Open/Search (`Ctrl+K`) to jump between workspace items and archive entries quickly.
+- Switch between details, list, icon, large-icon, and gallery views depending on whether you are scanning filenames or inspecting media.
+- Double-click nested packages to mount them in place.
+- Use context-menu or File-menu actions for extraction, conversion, Save As, rename, cut/copy/paste, imports, and safe rebuilds.
+- Preview changes apply to open archive tabs and standalone viewer windows without restarting PakFu.
+- Preferences keep everyday settings up front, with advanced preview and rendering controls tucked away until needed.
 
 ## Installations (Game Profiles)
-PakFu stores per-game installation profiles with:
-- default directories,
-- palette preferences,
-- launch settings (executable/arguments/working directory).
+PakFu stores game profiles with default directories, palette preferences, and launch settings. Profiles make archive browsing more useful because PakFu can resolve palettes, sibling assets, companion model files, and expected game paths.
 
-Behavior:
-- If profiles exist, PakFu opens directly into Archive View.
-- If none exist, the Installations dialog opens on startup.
-- Auto-detection order: Steam -> GOG.com -> EOS.
-- Auto-detection coverage includes Quake-family, Doom-family, Half-Life, SiN, Heretic II, RtCW/ET, Jedi Outcast/Academy, Elite Force titles, Heavy Metal: F.A.K.K.2, American McGee's Alice, Quake 4, Doom 3, Doom 3 BFG Edition, Prey, and Enemy Territory: Quake Wars.
-
-Selector support:
-- `--select-game-install` accepts UID, game key, or display name.
-- Use `--list-game-installs` to enumerate current profiles and keys.
+Auto-detection and profile presets cover the games listed in [Game Support](#game-support), with install-specific defaults for palettes, sibling asset lookup, and expected content paths.
 
 ## Updates and Releases
-PakFu can check GitHub Releases at runtime and from CLI.
-GUI auto-checks run after the main window is shown, so network latency does not block startup.
+PakFu can check GitHub Releases at runtime. GUI update checks run after the main window opens so startup stays responsive.
 
-GUI updater install handoff:
-- Downloaded update assets are verified against the release manifest (`size` and `sha256`) before PakFu opens the download folder or launches an installer.
-- Windows: `Install and Restart` waits for installer completion, then relaunches PakFu (preferring the installer-managed `%LOCALAPPDATA%\PakFu\pakfu.exe` after MSI updates).
-- macOS/Linux: PakFu exits and starts the downloaded installer artifact (`.pkg` / `.AppImage`) after shutdown.
-
-Build-time updater config:
-- `-Dgithub_repo=themuffinator/PakFu` (default; see `meson_options.txt`)
-- `-Dupdate_channel=stable|beta|dev` (default: `stable`; full releases only; see `meson_options.txt`)
-
-Release automation:
-- Nightly pipeline: `.github/workflows/nightly.yml`
-- Channel auto-version pipeline: `.github/workflows/auto_version.yml`
-- Manual rebuild pipeline: `.github/workflows/release.yml`
-
-Release artifact naming contract:
-- `pakfu-<version>-windows-<arch>-installer.msi`
-- `pakfu-<version>-windows-<arch>-portable.zip`
-- `pakfu-<version>-macos-<arch>-installer.pkg`
-- `pakfu-<version>-macos-<arch>-portable.zip`
-- `pakfu-<version>-linux-<arch>-installer.AppImage`
-- `pakfu-<version>-linux-<arch>-portable.tar.gz`
-
-For full policy details, see `docs/RELEASES.md`.
+Downloaded update assets are verified against release-manifest size and SHA-256 data before PakFu opens the download folder or starts an installer handoff. For release policy, artifact names, and pipeline details, see the [Release Policy](docs/RELEASES.md).
 
 ## Environment Variables
-| Variable | Purpose |
-|---|---|
-| `PAKFU_CRASH_DIR` | Override crash output directory (session logs and crash artifacts). |
-| `PAKFU_DISABLE_QT_MESSAGE_HOOK` | Disable Qt log interception for troubleshooting. |
-| `PAKFU_DEBUG_MEDIA` | Enable extra media diagnostics in logs. |
-| `PAKFU_AUTO_PLAY_ON_OPEN` | Auto-start playback when opening videos. |
-| `PAKFU_FORCE_QT_FILE_DIALOG` | Force Qt's non-native file dialog implementation (useful for troubleshooting platform dialog issues). |
-| `PAKFU_ALLOW_MULTI_INSTANCE` | Disable single-instance behavior and allow multiple app instances. |
-| `PAKFU_SMOKE_TABS` | Run tab smoke test automation on startup (debug/CI helper). |
-| `QT_MEDIA_BACKEND` | Override Qt multimedia backend selection. |
+Troubleshooting switches such as media diagnostics, crash-output overrides, native dialog overrides, and multi-instance control are documented in [Technical Overview: Environment Variables](docs/TECHNICAL_OVERVIEW.md#environment-variables).
 
 ## Documentation
-- [Core library](docs/CORE_LIBRARY.md): `pakfu_core` public headers, API metadata, install contract, and sample consumer code.
-- [Dependencies](docs/DEPENDENCIES.md): dependency baseline and optional libraries.
-- [Extensions](docs/EXTENSIONS.md): manifest schema, JSON payload contract, and CLI/GUI extension workflow.
-- [Extension examples](examples/extensions/): source-first extension examples for local development and plugin-report smoke checks.
-- [Archive file operations QA](docs/QA_ARCHIVE_FILE_OPS.md): practical QA checklist for selection, drag/drop, cut/copy/paste, and modifiers.
-- [UX validation](docs/UX_VALIDATION.md): keyboard, pointer, contrast, layout, i18n, telemetry, and A/B acceptance artifacts for the UX roadmap.
-- [UX performance baseline](docs/UX_PERFORMANCE_BASELINE.md): generated-corpus timing evidence for the UX roadmap performance gate.
-- [Roadmap completion](docs/ROADMAP_COMPLETION.md): release-hardening checklist and evidence ledger for roadmap claims.
-- [Release policy](docs/RELEASES.md): versioning, release rules, and asset contract.
-- [UI button icons](docs/UI_BUTTON_ICONS.md): UI action icon inventory.
-- [File association icons](docs/FILE_ASSOCIATION_ICONS.md): file association icon mapping and implementation notes.
-- [Credits and acknowledgements](docs/CREDITS.md): project attributions, compatibility acknowledgements, and third-party credits.
-- [Changelog](CHANGELOG.md): release-by-release change history.
-- [User guide builder](scripts/build_user_guide.py): generates the packaged HTML user guide from the user-facing README sections.
+
+<table>
+  <tr>
+    <td><a href="docs/BUILDING.md"><strong>Build From Source</strong></a></td>
+    <td>Toolchains, Meson setup, tests, parser hardening, and local packaging notes.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/CLI.md"><strong>CLI Reference</strong></a></td>
+    <td>Documented automation commands for listing, extraction, validation, conversion, manifests, extension diagnostics, update checks, and game-profile actions.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/TECHNICAL_OVERVIEW.md"><strong>Technical Overview</strong></a></td>
+    <td>Runtime architecture, preview pipeline, conversion backend, extension host, update behavior, and environment variables.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/SUPPORT_MATRIX.md"><strong>Support Matrix</strong></a></td>
+    <td>Format support with fixture-backed or implementation-backed evidence.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/DEPENDENCIES.md"><strong>Dependencies</strong></a></td>
+    <td>Required and optional libraries, Qt modules, and packaging toolchain inventory.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/EXTENSIONS.md"><strong>Extensions</strong></a></td>
+    <td>Manifest schema, JSON payloads, trust model, and GUI/CLI extension workflow.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/CORE_LIBRARY.md"><strong>Core Library</strong></a></td>
+    <td>Public source-level API for non-UI archive, format, search, game-profile, and extension code.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/RELEASES.md"><strong>Release Policy</strong></a></td>
+    <td>Versioning, release assets, update manifests, workflows, and validation tools.</td>
+  </tr>
+  <tr>
+    <td><a href="CHANGELOG.md"><strong>Changelog</strong></a></td>
+    <td>Release-by-release product changes.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/CREDITS.md"><strong>Credits</strong></a></td>
+    <td>Project acknowledgements, compatibility notes, and third-party attribution.</td>
+  </tr>
+</table>
 
 ## Credits
-PakFu is created by themuffinator (DarkMatter Productions), with project attributions,
-compatibility acknowledgements, and third-party credits maintained in the
-[credits document](docs/CREDITS.md).
-
-## Tech Stack
-- Language: C++20
-- UI: Qt6 Widgets
-- Build: Meson + Ninja
-- Rendering preview path: Vulkan and OpenGL paths with fallback behavior
-- Packaging and release automation: platform scripts + GitHub Actions
+PakFu is created by themuffinator (DarkMatter Productions). Project attributions, compatibility acknowledgements, and third-party credits are maintained in [Credits](docs/CREDITS.md).
 
 ## License
-- GPLv3 (`LICENSE`)
-- No warranty
+PakFu is licensed under GPLv3. See [LICENSE](LICENSE).

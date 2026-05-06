@@ -17,7 +17,7 @@ class Page:
 
 
 PAGES = (
-    Page("index.html", "Welcome", ("__intro__", "Overview", "Download", "Highlights")),
+    Page("index.html", "Welcome", ("__intro__", "Overview", "Getting Started", "Game Support", "Download", "Highlights")),
     Page("formats.html", "Supported Formats", ("Supported Formats",)),
     Page("cli.html", "CLI Quick Reference", ("CLI Quick Reference",)),
     Page(
@@ -335,11 +335,6 @@ def filter_section(title: str, markdown: str, version: str) -> str:
 
     if title == "Highlights":
         return "\n".join(line for line in lines if "`pakfu_core`" not in line).strip()
-
-    if title == "Supported Formats":
-        return "\n".join(
-            line for line in lines if "docs/SUPPORT_MATRIX.md" not in line and "fixture-backed support contract" not in line
-        ).strip()
 
     if title == "Updates and Releases":
         for line in lines:
