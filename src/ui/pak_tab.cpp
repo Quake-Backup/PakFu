@@ -88,6 +88,7 @@
 #include <QVBoxLayout>
 
 #include "archive/path_safety.h"
+#include "conversion/asset_conversion.h"
 #include "extensions/extension_plugin.h"
 #include "foundation/performance_metrics.h"
 #include "formats/bsp_preview.h"
@@ -2035,45 +2036,6 @@ ReducedSelection reduce_selected_items(const QVector<QPair<QString, bool>>& raw)
   return ReducedSelection{reduced_dirs, reduced_files};
 }
 
-QString change_file_extension(const QString& path, const QString& new_ext) {
-  const QFileInfo info(path);
-  const QString base = info.completeBaseName().isEmpty() ? info.fileName() : info.completeBaseName();
-  const QString ext = new_ext.startsWith('.') ? new_ext : ("." + new_ext);
-  return QDir(info.absolutePath()).filePath(base + ext);
-}
-
-bool write_bytes_file(const QString& path, const QByteArray& bytes, QString* error) {
-  const QFileInfo info(path);
-  QDir dir(info.absolutePath());
-  if (!dir.exists() && !dir.mkpath(".")) {
-    if (error) {
-      *error = pak_tab_tr("Unable to create output directory: %1").arg(info.absolutePath());
-    }
-    return false;
-  }
-
-  QSaveFile out(path);
-  if (!out.open(QIODevice::WriteOnly)) {
-    if (error) {
-      *error = pak_tab_tr("Unable to open output file: %1").arg(path);
-    }
-    return false;
-  }
-  if (out.write(bytes) != bytes.size()) {
-    if (error) {
-      *error = pak_tab_tr("Unable to write output file: %1").arg(path);
-    }
-    return false;
-  }
-  if (!out.commit()) {
-    if (error) {
-      *error = pak_tab_tr("Unable to finalize output file: %1").arg(path);
-    }
-    return false;
-  }
-  return true;
-}
-
 bool copy_directory_tree(const QString& source_dir, const QString& dest_dir, QString* error) {
   const QFileInfo src_info(source_dir);
   if (!src_info.exists() || !src_info.isDir()) {
@@ -2215,28 +2177,6 @@ QString conversion_category_name(ConversionCategory category) {
   }
 }
 
-QString conversion_category_folder_name(ConversionCategory category) {
-  switch (category) {
-    case ConversionCategory::Image:
-      return "images";
-    case ConversionCategory::Video:
-      return "video";
-    case ConversionCategory::Archive:
-      return "archives";
-    case ConversionCategory::Model:
-      return "models";
-    case ConversionCategory::Sound:
-      return "sound";
-    case ConversionCategory::Map:
-      return "maps";
-    case ConversionCategory::Text:
-      return "text";
-    case ConversionCategory::Other:
-    default:
-      return "other";
-  }
-}
-
 ConversionCategory classify_conversion_category(const QString& file_name) {
   const QString ext = file_ext_lower(file_name);
   if (is_mountable_archive_ext(ext)) {
@@ -2254,7 +2194,7 @@ ConversionCategory classify_conversion_category(const QString& file_name) {
   if (is_model_file_name(file_name)) {
     return ConversionCategory::Model;
   }
-  if (is_bsp_file_name(file_name) || is_idtech4_map_text_file(file_name)) {
+  if (is_bsp_file_name(file_name) || is_idtech4_map_text_file(file_name) || is_doom_map_marker_name(file_name)) {
     return ConversionCategory::Map;
   }
   if (is_text_file_name(file_name)) {
@@ -2285,20 +2225,6 @@ bool image_output_supports_embedded_palette(const QString& format) {
   return image_write_format_supports_embedded_palette(normalized_image_format_key(format));
 }
 
-QString resolve_image_palette_source(const QString& requested, const QString& format) {
-  const QString key = normalized_image_format_key(format);
-  if (requested != "auto") {
-    return requested;
-  }
-  if (key == "wal") {
-    return "quake2";
-  }
-  if (key == "mip" || key == "lmp") {
-    return "quake1";
-  }
-  return "adaptive";
-}
-
 struct ConversionCategoryCounts {
   int image = 0;
   int video = 0;
@@ -2314,19 +2240,24 @@ struct BatchConversionOptions {
   QString output_dir;
   bool create_category_subdirs = true;
   bool preserve_selection_layout = true;
+  bool overwrite = true;
 
   bool process_images = true;
   QString image_format = "png";
   int image_quality = 90;
   int image_compression = 6;
   QString image_palette_source = "auto";
+  QString image_palette_target = "auto";
   bool image_dither = true;
   int image_alpha_threshold = 127;
   bool image_embed_palette = true;
+  int image_mip_level = 0;
+  bool image_all_mips = false;
 
   bool process_videos = true;
   QString video_mode = "frames_png";
   int video_quality = 90;
+  int video_frame_step = 1;
   bool video_export_audio = true;
 
   bool process_archives = true;
@@ -2339,8 +2270,9 @@ struct BatchConversionOptions {
   QString sound_mode = "wav";
 
   bool process_maps = true;
-  QString map_mode = "preview";
+  QString map_mode = "decompile";
   int map_preview_size = 1024;
+  QString bsp_decompile_mode = "best";
 
   bool process_text = true;
   QString text_mode = "utf8";
@@ -2355,7 +2287,7 @@ public:
                         const QString& default_output_dir,
                         QWidget* parent = nullptr)
       : QDialog(parent), counts_(counts) {
-    setWindowTitle(tr("Batch Asset Conversion"));
+    setWindowTitle(tr("Conversion Workspace"));
     setMinimumWidth(840);
     setStyleSheet(
       "QFrame#batchGlobalCard, QFrame#batchCategoryCard {"
@@ -2374,7 +2306,7 @@ public:
     layout->setContentsMargins(14, 12, 14, 12);
     layout->setSpacing(6);
 
-    auto* title = new QLabel(tr("Convert selected assets in batch with per-category settings."), this);
+    auto* title = new QLabel(tr("Convert selected assets with format-aware controls."), this);
     QFont title_font = title->font();
     title_font.setBold(true);
     title_font.setPointSize(title_font.pointSize() + 1);
@@ -2408,6 +2340,11 @@ public:
     category_folders_check_ = new QCheckBox(tr("Create category subfolders (images, video, archives, ...)"), global_card);
     category_folders_check_->setChecked(true);
     global_layout->addWidget(category_folders_check_);
+
+    overwrite_check_ = new QCheckBox(tr("Overwrite existing outputs"), global_card);
+    overwrite_check_->setChecked(true);
+    overwrite_check_->setToolTip(tr("Turn this off to stop before replacing files or frame folders that already exist."));
+    global_layout->addWidget(overwrite_check_);
     layout->addWidget(global_card);
 
     tabs_ = new QTabWidget(this);
@@ -2476,19 +2413,24 @@ public:
     out.output_dir = QDir::cleanPath(output_edit_ ? output_edit_->text().trimmed() : QString());
     out.preserve_selection_layout = preserve_layout_check_ && preserve_layout_check_->isChecked();
     out.create_category_subdirs = category_folders_check_ && category_folders_check_->isChecked();
+    out.overwrite = overwrite_check_ && overwrite_check_->isChecked();
 
     out.process_images = image_enabled_ && image_enabled_->isChecked();
     out.image_format = image_format_ ? image_format_->currentData().toString() : "png";
     out.image_quality = image_quality_ ? image_quality_->value() : 90;
     out.image_compression = image_compression_ ? image_compression_->value() : 6;
     out.image_palette_source = image_palette_ ? image_palette_->currentData().toString() : "auto";
+    out.image_palette_target = image_palette_target_ ? image_palette_target_->currentData().toString() : "auto";
     out.image_dither = image_dither_ && image_dither_->isChecked();
     out.image_alpha_threshold = image_alpha_threshold_ ? image_alpha_threshold_->value() : 127;
     out.image_embed_palette = image_embed_palette_ && image_embed_palette_->isChecked();
+    out.image_mip_level = image_mip_level_ ? image_mip_level_->value() : 0;
+    out.image_all_mips = image_all_mips_ && image_all_mips_->isChecked();
 
     out.process_videos = video_enabled_ && video_enabled_->isChecked();
     out.video_mode = video_mode_ ? video_mode_->currentData().toString() : "frames_png";
     out.video_quality = video_quality_ ? video_quality_->value() : 90;
+    out.video_frame_step = video_frame_step_ ? video_frame_step_->value() : 1;
     out.video_export_audio = video_audio_ && video_audio_->isChecked();
 
     out.process_archives = archive_enabled_ && archive_enabled_->isChecked();
@@ -2501,8 +2443,9 @@ public:
     out.sound_mode = sound_mode_ ? sound_mode_->currentData().toString() : "wav";
 
     out.process_maps = map_enabled_ && map_enabled_->isChecked();
-    out.map_mode = map_mode_ ? map_mode_->currentData().toString() : "preview";
+    out.map_mode = map_mode_ ? map_mode_->currentData().toString() : "decompile";
     out.map_preview_size = map_preview_size_ ? map_preview_size_->value() : 1024;
+    out.bsp_decompile_mode = bsp_decompile_mode_ ? bsp_decompile_mode_->currentData().toString() : "best";
 
     out.process_text = text_enabled_ && text_enabled_->isChecked();
     out.text_mode = text_mode_ ? text_mode_->currentData().toString() : "utf8";
@@ -2635,7 +2578,8 @@ private:
     const bool image_embed_palette = image_output_supports_embedded_palette(image_format);
     set_row_visible(image_quality_label_, image_quality_, image_quality);
     set_row_visible(image_compression_label_, image_compression_, image_compression);
-    set_row_visible(image_palette_label_, image_palette_, image_paletted);
+    set_row_visible(image_palette_label_, image_palette_, true);
+    set_row_visible(image_palette_target_label_, image_palette_target_, image_paletted);
     set_row_visible(image_alpha_threshold_label_, image_alpha_threshold_, image_paletted);
     if (image_dither_) {
       image_dither_->setVisible(image_paletted);
@@ -2648,12 +2592,15 @@ private:
     const bool video_jpg = video_mode == "frames_jpg";
     const bool video_frames = video_mode.startsWith("frames_");
     set_row_visible(video_quality_label_, video_quality_, video_jpg);
+    set_row_visible(video_frame_step_label_, video_frame_step_, video_frames);
     if (video_audio_) {
       video_audio_->setVisible(video_frames);
     }
 
     const bool map_preview = map_mode_ && map_mode_->currentData().toString() == "preview";
+    const bool map_decompile = map_mode_ && map_mode_->currentData().toString() == "decompile";
     set_row_visible(map_preview_size_label_, map_preview_size_, map_preview);
+    set_row_visible(bsp_decompile_mode_label_, bsp_decompile_mode_, map_decompile);
 
     const bool text_utf8 = text_mode_ && text_mode_->currentData().toString() == "utf8";
     set_row_visible(text_newlines_label_, text_newlines_, text_utf8);
@@ -2701,16 +2648,39 @@ private:
     tune_field(image_compression_);
 
     image_palette_ = new QComboBox(card);
-    image_palette_->addItem(tr("Auto by output format (Recommended)"), "auto");
+    image_palette_->addItem(tr("Auto by source format (Recommended)"), "auto");
     image_palette_->addItem(tr("Adaptive from source image"), "adaptive");
     image_palette_->addItem(tr("Quake palette (gfx/palette.lmp)"), "quake1");
     image_palette_->addItem(tr("Quake II palette (pics/colormap.pcx)"), "quake2");
+    image_palette_->addItem(tr("Embedded source palette"), "embedded");
+    image_palette_->addItem(tr("Active game default palette"), "game");
+    image_palette_->setToolTip(tr("Palette used to decode indexed source textures when an external palette is needed."));
     tune_field(image_palette_);
+
+    image_palette_target_ = new QComboBox(card);
+    image_palette_target_->addItem(tr("Auto by output format (Recommended)"), "auto");
+    image_palette_target_->addItem(tr("Adaptive from source image"), "adaptive");
+    image_palette_target_->addItem(tr("Quake palette (gfx/palette.lmp)"), "quake1");
+    image_palette_target_->addItem(tr("Quake II palette (pics/colormap.pcx)"), "quake2");
+    image_palette_target_->addItem(tr("Embedded source palette"), "embedded");
+    image_palette_target_->addItem(tr("Active game default palette"), "game");
+    image_palette_target_->setToolTip(tr("Palette used when writing 8-bit indexed image formats."));
+    tune_field(image_palette_target_);
 
     image_alpha_threshold_ = new QSpinBox(card);
     image_alpha_threshold_->setRange(0, 255);
     image_alpha_threshold_->setValue(127);
     tune_field(image_alpha_threshold_);
+
+    image_mip_level_ = new QSpinBox(card);
+    image_mip_level_->setRange(0, 15);
+    image_mip_level_->setValue(0);
+    image_mip_level_->setToolTip(tr("Mip level to export from mipmapped texture formats."));
+    tune_field(image_mip_level_);
+
+    image_all_mips_ = new QCheckBox(tr("Export all available mip levels"), card);
+    image_all_mips_->setChecked(false);
+    image_all_mips_->setToolTip(tr("Write each available mip level as a separate output image."));
 
     image_dither_ = new QCheckBox(tr("Use dithering for 8-bit palette conversion"), card);
     image_dither_->setChecked(true);
@@ -2727,9 +2697,14 @@ private:
     form->addRow(image_compression_label_, image_compression_);
     image_palette_label_ = make_form_label(tr("Palette source"), card);
     form->addRow(image_palette_label_, image_palette_);
+    image_palette_target_label_ = make_form_label(tr("Palette target"), card);
+    form->addRow(image_palette_target_label_, image_palette_target_);
     image_alpha_threshold_label_ = make_form_label(tr("Alpha threshold"), card);
     form->addRow(image_alpha_threshold_label_, image_alpha_threshold_);
+    image_mip_level_label_ = make_form_label(tr("Mip level"), card);
+    form->addRow(image_mip_level_label_, image_mip_level_);
     card_layout->addLayout(form);
+    card_layout->addWidget(image_all_mips_);
     card_layout->addWidget(image_dither_);
     card_layout->addWidget(image_embed_palette_);
     (void)apply_tab_meta(tab, ConversionCategory::Image, image_enabled_);
@@ -2759,6 +2734,11 @@ private:
     video_quality_->setValue(90);
     tune_field(video_quality_);
 
+    video_frame_step_ = new QSpinBox(card);
+    video_frame_step_->setRange(1, 9999);
+    video_frame_step_->setValue(1);
+    tune_field(video_frame_step_);
+
     video_audio_ = new QCheckBox(tr("Export cinematic audio as WAV when available"), card);
     video_audio_->setChecked(true);
 
@@ -2767,6 +2747,8 @@ private:
     form->addRow(make_form_label(tr("Conversion mode"), card), video_mode_);
     video_quality_label_ = make_form_label(tr("JPG quality"), card);
     form->addRow(video_quality_label_, video_quality_);
+    video_frame_step_label_ = make_form_label(tr("Frame step"), card);
+    form->addRow(video_frame_step_label_, video_frame_step_);
     card_layout->addLayout(form);
     card_layout->addWidget(video_audio_);
     (void)apply_tab_meta(tab, ConversionCategory::Video, video_enabled_);
@@ -2862,10 +2844,18 @@ private:
     QFrame* card = qobject_cast<QFrame*>(card_layout->parentWidget());
     map_enabled_ = new QCheckBox(tr("Process map assets"), card);
     map_mode_ = new QComboBox(card);
+    map_mode_->addItem(tr("Decompile BSP / Doom map to MAP"), "decompile");
     map_mode_->addItem(tr("Preview image / summary"), "preview");
     map_mode_->addItem(tr("Map summary text"), "summary");
     map_mode_->addItem(tr("Copy source file"), "copy");
     tune_field(map_mode_);
+
+    bsp_decompile_mode_ = new QComboBox(card);
+    bsp_decompile_mode_->addItem(tr("Best available"), "best");
+    bsp_decompile_mode_->addItem(tr("Geometry only"), "geomonly");
+    bsp_decompile_mode_->addItem(tr("Entities only"), "entities");
+    bsp_decompile_mode_->addItem(tr("Hull"), "hull");
+    tune_field(bsp_decompile_mode_);
 
     map_preview_size_ = new QSpinBox(card);
     map_preview_size_->setRange(256, 4096);
@@ -2876,6 +2866,8 @@ private:
     card_layout->addWidget(map_enabled_);
     auto* form = make_form_layout();
     form->addRow(make_form_label(tr("Conversion mode"), card), map_mode_);
+    bsp_decompile_mode_label_ = make_form_label(tr("BSP mode"), card);
+    form->addRow(bsp_decompile_mode_label_, bsp_decompile_mode_);
     map_preview_size_label_ = make_form_label(tr("BSP preview size"), card);
     form->addRow(map_preview_size_label_, map_preview_size_);
     card_layout->addLayout(form);
@@ -2939,6 +2931,7 @@ private:
   QLineEdit* output_edit_ = nullptr;
   QCheckBox* preserve_layout_check_ = nullptr;
   QCheckBox* category_folders_check_ = nullptr;
+  QCheckBox* overwrite_check_ = nullptr;
   QTabWidget* tabs_ = nullptr;
 
   QCheckBox* image_enabled_ = nullptr;
@@ -2949,8 +2942,13 @@ private:
   QSpinBox* image_compression_ = nullptr;
   QLabel* image_palette_label_ = nullptr;
   QComboBox* image_palette_ = nullptr;
+  QLabel* image_palette_target_label_ = nullptr;
+  QComboBox* image_palette_target_ = nullptr;
   QLabel* image_alpha_threshold_label_ = nullptr;
   QSpinBox* image_alpha_threshold_ = nullptr;
+  QLabel* image_mip_level_label_ = nullptr;
+  QSpinBox* image_mip_level_ = nullptr;
+  QCheckBox* image_all_mips_ = nullptr;
   QCheckBox* image_dither_ = nullptr;
   QCheckBox* image_embed_palette_ = nullptr;
 
@@ -2958,6 +2956,8 @@ private:
   QComboBox* video_mode_ = nullptr;
   QLabel* video_quality_label_ = nullptr;
   QSpinBox* video_quality_ = nullptr;
+  QLabel* video_frame_step_label_ = nullptr;
+  QSpinBox* video_frame_step_ = nullptr;
   QCheckBox* video_audio_ = nullptr;
 
   QCheckBox* archive_enabled_ = nullptr;
@@ -2971,6 +2971,8 @@ private:
 
   QCheckBox* map_enabled_ = nullptr;
   QComboBox* map_mode_ = nullptr;
+  QLabel* bsp_decompile_mode_label_ = nullptr;
+  QComboBox* bsp_decompile_mode_ = nullptr;
   QLabel* map_preview_size_label_ = nullptr;
   QSpinBox* map_preview_size_ = nullptr;
 
@@ -2982,211 +2984,6 @@ private:
   QCheckBox* other_copy_ = nullptr;
 };
 
-QByteArray normalize_text_bytes(const QByteArray& in, const QString& newline_mode) {
-  QString text = QString::fromUtf8(in);
-  if (text.contains(QChar::ReplacementCharacter)) {
-    text = QString::fromLatin1(in);
-  }
-  if (newline_mode == "lf") {
-    text.replace("\r\n", "\n");
-    text.replace('\r', '\n');
-  } else if (newline_mode == "crlf") {
-    text.replace("\r\n", "\n");
-    text.replace('\r', '\n');
-    text.replace("\n", "\r\n");
-  }
-  return text.toUtf8();
-}
-
-QByteArray pcm_to_wav_bytes(const QByteArray& pcm, const CinematicInfo& info) {
-  const int channels = std::max(1, info.audio_channels);
-  const int sample_rate = std::max(1, info.audio_sample_rate);
-  const int bytes_per_sample = std::clamp(info.audio_bytes_per_sample, 1, 2);
-  QByteArray data = pcm;
-
-  if (bytes_per_sample == 1 && info.audio_signed) {
-    for (char& c : data) {
-      const int s = static_cast<signed char>(c);
-      c = static_cast<char>(std::clamp(s + 128, 0, 255));
-    }
-  }
-
-  QByteArray out;
-  auto append_u16 = [&out](quint16 v) {
-    out.append(static_cast<char>(v & 0xFF));
-    out.append(static_cast<char>((v >> 8) & 0xFF));
-  };
-  auto append_u32 = [&out](quint32 v) {
-    out.append(static_cast<char>(v & 0xFF));
-    out.append(static_cast<char>((v >> 8) & 0xFF));
-    out.append(static_cast<char>((v >> 16) & 0xFF));
-    out.append(static_cast<char>((v >> 24) & 0xFF));
-  };
-
-  const quint32 data_size = static_cast<quint32>(data.size());
-  const quint16 bits_per_sample = static_cast<quint16>(bytes_per_sample * 8);
-  const quint32 byte_rate = static_cast<quint32>(sample_rate * channels * bytes_per_sample);
-  const quint16 block_align = static_cast<quint16>(channels * bytes_per_sample);
-  const quint32 riff_size = 36u + data_size;
-
-  out.reserve(static_cast<int>(riff_size + 8u));
-  out.append("RIFF", 4);
-  append_u32(riff_size);
-  out.append("WAVE", 4);
-  out.append("fmt ", 4);
-  append_u32(16);
-  append_u16(1);
-  append_u16(static_cast<quint16>(channels));
-  append_u32(static_cast<quint32>(sample_rate));
-  append_u32(byte_rate);
-  append_u16(block_align);
-  append_u16(bits_per_sample);
-  out.append("data", 4);
-  append_u32(data_size);
-  out.append(data);
-  return out;
-}
-
-bool write_model_obj(const LoadedModel& model, const QString& out_path, QString* error) {
-  const QFileInfo info(out_path);
-  QDir dir(info.absolutePath());
-  if (!dir.exists() && !dir.mkpath(".")) {
-    if (error) {
-      *error = pak_tab_tr("Unable to create output directory: %1").arg(info.absolutePath());
-    }
-    return false;
-  }
-
-  QSaveFile out(out_path);
-  if (!out.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    if (error) {
-      *error = pak_tab_tr("Unable to write OBJ file: %1").arg(out_path);
-    }
-    return false;
-  }
-
-  QTextStream s(&out);
-  s << "# PakFu generated OBJ\n";
-  s << "# format: " << model.format << "\n";
-  for (const ModelVertex& v : model.mesh.vertices) {
-    s << "v " << v.px << " " << v.py << " " << v.pz << "\n";
-  }
-  for (const ModelVertex& v : model.mesh.vertices) {
-    s << "vt " << v.u << " " << (1.0f - v.v) << "\n";
-  }
-  for (const ModelVertex& v : model.mesh.vertices) {
-    s << "vn " << v.nx << " " << v.ny << " " << v.nz << "\n";
-  }
-
-  const int tri_count = model.mesh.indices.size() / 3;
-  for (int tri = 0; tri < tri_count; ++tri) {
-    const int base = tri * 3;
-    const int i0 = static_cast<int>(model.mesh.indices[base + 0]) + 1;
-    const int i1 = static_cast<int>(model.mesh.indices[base + 1]) + 1;
-    const int i2 = static_cast<int>(model.mesh.indices[base + 2]) + 1;
-    s << "f "
-      << i0 << "/" << i0 << "/" << i0 << " "
-      << i1 << "/" << i1 << "/" << i1 << " "
-      << i2 << "/" << i2 << "/" << i2 << "\n";
-  }
-
-  if (!out.commit()) {
-    if (error) {
-      *error = pak_tab_tr("Unable to finalize OBJ file: %1").arg(out_path);
-    }
-    return false;
-  }
-  return true;
-}
-
-QString model_summary_text(const LoadedModel& model) {
-  QString text;
-  QTextStream s(&text);
-  s << "Format: " << model.format << "\n";
-  s << "Frames: " << model.frame_count << "\n";
-  s << "Surface count: " << model.surface_count << "\n";
-  s << "Vertices: " << model.mesh.vertices.size() << "\n";
-  s << "Triangles: " << (model.mesh.indices.size() / 3) << "\n";
-  s << "Bounds min: " << model.mesh.mins.x() << ", " << model.mesh.mins.y() << ", " << model.mesh.mins.z() << "\n";
-  s << "Bounds max: " << model.mesh.maxs.x() << ", " << model.mesh.maxs.y() << ", " << model.mesh.maxs.z() << "\n";
-  if (!model.surfaces.isEmpty()) {
-    s << "Surfaces:\n";
-    for (const ModelSurface& surface : model.surfaces) {
-      s << "  - " << (surface.name.isEmpty() ? "<unnamed>" : surface.name)
-        << " shader=" << (surface.shader.isEmpty() ? "<none>" : surface.shader)
-        << " indices=" << surface.index_count << "\n";
-    }
-  }
-  return text;
-}
-
-QString bsp_summary_text(const QByteArray& bytes, const QString& file_name) {
-  QString text;
-  QTextStream s(&text);
-
-  QString version_err;
-  const int version = bsp_version_bytes(bytes, &version_err);
-  QString family_err;
-  const BspFamily family = bsp_family_bytes(bytes, &family_err);
-
-  s << "File: " << file_name << "\n";
-  if (version >= 0) {
-    s << "Version: " << version << "\n";
-  } else if (!version_err.isEmpty()) {
-    s << "Version: " << version_err << "\n";
-  }
-
-  switch (family) {
-    case BspFamily::Quake1:
-      s << "Family: Quake 1\n";
-      break;
-    case BspFamily::Quake2:
-      s << "Family: Quake 2\n";
-      break;
-    case BspFamily::Heretic2:
-      s << "Family: Heretic II\n";
-      break;
-    case BspFamily::Quake3:
-      s << "Family: Quake 3\n";
-      break;
-    case BspFamily::Unknown:
-    default:
-      s << "Family: Unknown\n";
-      if (!family_err.isEmpty()) {
-        s << "Family note: " << family_err << "\n";
-      }
-      break;
-  }
-
-  BspMesh mesh;
-  QString mesh_err;
-  if (load_bsp_mesh_bytes(bytes, file_name, &mesh, &mesh_err, false)) {
-    s << "Vertices: " << mesh.vertices.size() << "\n";
-    s << "Triangles: " << (mesh.indices.size() / 3) << "\n";
-    s << "Surfaces: " << mesh.surfaces.size() << "\n";
-    s << "Bounds min: " << mesh.mins.x() << ", " << mesh.mins.y() << ", " << mesh.mins.z() << "\n";
-    s << "Bounds max: " << mesh.maxs.x() << ", " << mesh.maxs.y() << ", " << mesh.maxs.z() << "\n";
-  } else if (!mesh_err.isEmpty()) {
-    s << "Mesh parse: " << mesh_err << "\n";
-  }
-
-  return text;
-}
-
-QString map_summary_text(const QByteArray& bytes, const QString& file_name) {
-  if (is_bsp_file_name(file_name)) {
-    return bsp_summary_text(bytes, file_name);
-  }
-  if (is_idtech4_map_text_file(file_name)) {
-    const IdTech4MapInspectResult inspected = inspect_idtech4_map_bytes(bytes, file_name);
-    if (inspected.ok()) {
-      return inspected.summary;
-    }
-    return pak_tab_tr("File: %1\nType: idTech4/source map artifact\nScope: .proc files can render 3D geometry; .map source files remain text/metadata inspection.\nInspect error: %2\n")
-      .arg(file_name, inspected.error.isEmpty() ? pak_tab_tr("Unable to inspect map artifact.") : inspected.error);
-  }
-  return pak_tab_tr("File: %1\nType: Map\nInspect error: unsupported map artifact.\n").arg(file_name);
-}
 }  // namespace
 
 class PakTabStateCommand : public QUndoCommand {
@@ -4159,15 +3956,75 @@ void PakTab::convert_selected_assets() {
     }
   };
 
-  auto output_path_for = [&options](const PendingAsset& item) -> QString {
-    QDir base(options.output_dir);
-    if (options.create_category_subdirs) {
-      base = QDir(base.filePath(conversion_category_folder_name(item.category)));
+  (void)ensure_quake1_palette(nullptr);
+  (void)ensure_quake2_palette(nullptr);
+
+  PakFu::Palettes::PaletteSet palette_set;
+  palette_set.quake1 = quake1_palette_;
+  palette_set.quake2 = quake2_palette_;
+  palette_set.quake1_source = quake1_palette_source_;
+  palette_set.quake2_source = quake2_palette_source_;
+  if (palette_set.quake2.size() == 256) {
+    palette_set.game = palette_set.quake2;
+    palette_set.game_source = palette_set.quake2_source;
+  } else if (palette_set.quake1.size() == 256) {
+    palette_set.game = palette_set.quake1;
+    palette_set.game_source = palette_set.quake1_source;
+  }
+
+  PakFu::Conversion::AssetConversionOptions backend_options;
+  backend_options.output_dir = options.output_dir;
+  backend_options.create_category_subdirs = options.create_category_subdirs;
+  backend_options.preserve_selection_layout = options.preserve_selection_layout;
+  backend_options.overwrite = options.overwrite;
+  backend_options.image_format = options.image_format;
+  backend_options.image_quality = options.image_quality;
+  backend_options.image_compression = options.image_compression;
+  backend_options.palette_source = PakFu::Palettes::parse_palette_mode(options.image_palette_source);
+  backend_options.palette_target = PakFu::Palettes::parse_palette_mode(options.image_palette_target);
+  backend_options.image_dither = options.image_dither;
+  backend_options.image_alpha_threshold = options.image_alpha_threshold;
+  backend_options.image_embed_palette = options.image_embed_palette;
+  backend_options.image_mip_level = options.image_mip_level;
+  backend_options.image_all_mips = options.image_all_mips;
+  backend_options.video_mode = options.video_mode;
+  backend_options.video_quality = options.video_quality;
+  backend_options.video_frame_step = options.video_frame_step;
+  backend_options.video_export_audio = options.video_export_audio;
+  backend_options.archive_mode = options.archive_mode;
+  backend_options.model_mode = options.model_mode;
+  backend_options.sound_mode = options.sound_mode;
+  backend_options.map_mode = options.map_mode;
+  backend_options.map_preview_size = options.map_preview_size;
+  backend_options.bsp_decompile_mode = options.bsp_decompile_mode;
+  backend_options.text_mode = options.text_mode;
+  backend_options.text_newlines = options.text_newlines;
+  backend_options.copy_other = options.copy_other;
+
+  const Archive& conversion_archive = view_archive();
+  const QVector<PakFu::Conversion::DoomMapGroup> doom_map_groups =
+    conversion_archive.is_doom_wad() ? PakFu::Conversion::discover_doom_map_groups(conversion_archive)
+                                     : QVector<PakFu::Conversion::DoomMapGroup>{};
+  QSet<QString> converted_doom_maps;
+  const auto doom_group_for_item = [&](const PendingAsset& item) -> const PakFu::Conversion::DoomMapGroup* {
+    if (doom_map_groups.isEmpty() || item.pak_path.isEmpty()) {
+      return nullptr;
     }
-    const QString rel = options.preserve_selection_layout
-      ? item.relative_path
-      : QFileInfo(item.relative_path).fileName();
-    return base.filePath(rel);
+    const QString target = normalize_pak_path(item.pak_path);
+    const QVector<ArchiveEntry>& entries = conversion_archive.entries();
+    for (const PakFu::Conversion::DoomMapGroup& group : doom_map_groups) {
+      if (group.marker_index >= 0 && group.marker_index < entries.size() &&
+          normalize_pak_path(entries[group.marker_index].name).compare(target, Qt::CaseInsensitive) == 0) {
+        return &group;
+      }
+      for (const int idx : group.lump_indexes) {
+        if (idx >= 0 && idx < entries.size() &&
+            normalize_pak_path(entries[idx].name).compare(target, Qt::CaseInsensitive) == 0) {
+          return &group;
+        }
+      }
+    }
+    return nullptr;
   };
 
   QProgressDialog progress(tr("Converting assets..."), tr("Cancel"), 0, assets.size(), this);
@@ -4195,6 +4052,30 @@ void PakTab::convert_selected_assets() {
       continue;
     }
 
+    if (options.map_mode == "decompile") {
+      if (const PakFu::Conversion::DoomMapGroup* group = doom_group_for_item(item)) {
+        if (converted_doom_maps.contains(group->marker)) {
+          ++skipped;
+          continue;
+        }
+        QString doom_out_dir = options.output_dir;
+        if (options.create_category_subdirs) {
+          doom_out_dir = QDir(doom_out_dir).filePath(PakFu::Conversion::category_folder_name(PakFu::Conversion::AssetCategory::Map));
+        }
+        const PakFu::Conversion::AssetConversionResult result =
+          PakFu::Conversion::convert_doom_map_group(conversion_archive, *group, doom_out_dir, options.overwrite);
+        converted_doom_maps.insert(group->marker);
+        if (result.ok) {
+          ++converted_ok;
+        } else {
+          failures.push_back(result.error.isEmpty()
+                               ? tr("Unable to convert Doom map: %1").arg(group->marker)
+                               : result.error);
+        }
+        continue;
+      }
+    }
+
     QString source_path = item.source_fs_path;
     QString err;
     if (source_path.isEmpty()) {
@@ -4204,258 +4085,21 @@ void PakTab::convert_selected_assets() {
       }
     }
 
-    QFile source_file(source_path);
-    if (!source_file.open(QIODevice::ReadOnly)) {
-      failures.push_back(tr("Unable to read source file: %1").arg(source_path));
-      continue;
-    }
-    const QByteArray source_bytes = source_file.readAll();
-    source_file.close();
+    PakFu::Conversion::AssetConversionInput input;
+    input.display_name = item.display_name;
+    input.relative_path = item.relative_path;
+    input.source_path = source_path;
+    PakFu::Conversion::AssetConversionResult result =
+      PakFu::Conversion::convert_asset_file(input, backend_options, palette_set);
 
-    QString target_path = output_path_for(item);
-    bool ok = false;
-
-    if (item.category == ConversionCategory::Image) {
-      ImageDecodeOptions decode_opts;
-      const QString ext = file_ext_lower(item.display_name);
-      if (ext == "wal") {
-        QString pal_err;
-        if (!ensure_quake2_palette(&pal_err) || quake2_palette_.size() != 256) {
-          failures.push_back(pal_err.isEmpty() ? tr("Missing Quake II palette for WAL conversion: %1").arg(item.display_name) : pal_err);
-          continue;
-        }
-        decode_opts.palette = &quake2_palette_;
-      } else if (ext == "mip" || ext == "lmp") {
-        QString pal_err;
-        if (ensure_quake1_palette(&pal_err) && quake1_palette_.size() == 256) {
-          decode_opts.palette = &quake1_palette_;
-        }
-      }
-      const ImageDecodeResult decoded = decode_image_bytes(source_bytes, item.display_name, decode_opts);
-      if (!decoded.ok()) {
-        failures.push_back(decoded.error.isEmpty() ? tr("Unable to decode image: %1").arg(item.display_name) : decoded.error);
-        continue;
-      }
-      const QString target_format = options.image_format.trimmed().toLower();
-      const QString requested_format = target_format.isEmpty() ? "png" : target_format;
-      const QString resolved_format = normalized_image_format_key(requested_format);
-      target_path = change_file_extension(target_path, requested_format);
-
-      ImageWriteOptions write_opts;
-      write_opts.format = resolved_format.isEmpty() ? requested_format : resolved_format;
-      write_opts.quality = options.image_quality;
-      write_opts.compression = options.image_compression;
-      write_opts.dither = options.image_dither;
-      write_opts.alpha_threshold = options.image_alpha_threshold;
-      write_opts.embed_palette = options.image_embed_palette;
-      write_opts.texture_name = QFileInfo(target_path).completeBaseName();
-
-      const QString palette_mode = resolve_image_palette_source(options.image_palette_source, write_opts.format);
-      const bool wants_paletted_output = image_output_is_paletted(write_opts.format);
-      if (wants_paletted_output) {
-        if (palette_mode == "quake1") {
-          QString pal_err;
-          if (!ensure_quake1_palette(&pal_err) || quake1_palette_.size() != 256) {
-            failures.push_back(pal_err.isEmpty()
-                                 ? tr("Missing Quake palette for conversion: %1").arg(item.display_name)
-                                 : pal_err);
-            continue;
-          }
-          write_opts.palette = &quake1_palette_;
-        } else if (palette_mode == "quake2") {
-          QString pal_err;
-          if (!ensure_quake2_palette(&pal_err) || quake2_palette_.size() != 256) {
-            failures.push_back(pal_err.isEmpty()
-                                 ? tr("Missing Quake II palette for conversion: %1").arg(item.display_name)
-                                 : pal_err);
-            continue;
-          }
-          write_opts.palette = &quake2_palette_;
-        }
-      }
-
-      if (write_opts.format == "wal" && (!write_opts.palette || write_opts.palette->size() != 256)) {
-        failures.push_back(tr("WAL output requires Quake II palette selection: %1").arg(item.display_name));
-        continue;
-      }
-
-      ok = write_image_file(decoded.image, target_path, write_opts, &err);
-      if (!ok) {
-        failures.push_back(err.isEmpty() ? tr("Unable to save converted image: %1").arg(target_path) : err);
-      }
-    } else if (item.category == ConversionCategory::Sound) {
-      if (options.sound_mode == "copy") {
-        ok = copy_file_stream(source_path, target_path, &err);
-      } else {
-        const QString ext = file_ext_lower(item.display_name);
-        if (ext == "idwav") {
-          const IdWavDecodeResult decoded = decode_idwav_to_wav_bytes(source_bytes);
-          if (!decoded.ok()) {
-            failures.push_back(decoded.error.isEmpty() ? tr("Unable to convert IDWAV: %1").arg(item.display_name) : decoded.error);
-            continue;
-          }
-          target_path = change_file_extension(target_path, "wav");
-          ok = write_bytes_file(target_path, decoded.wav_bytes, &err);
-        } else if (ext == "wav") {
-          target_path = change_file_extension(target_path, "wav");
-          ok = write_bytes_file(target_path, source_bytes, &err);
-        } else {
-          failures.push_back(tr("Unsupported sound conversion for %1 (use Copy mode for this format).").arg(item.display_name));
-          continue;
-        }
-      }
-      if (!ok) {
-        failures.push_back(err.isEmpty() ? tr("Unable to convert sound: %1").arg(item.display_name) : err);
-      }
-    } else if (item.category == ConversionCategory::Video) {
-      if (options.video_mode == "copy") {
-        ok = copy_file_stream(source_path, target_path, &err);
-        if (!ok) {
-          failures.push_back(err.isEmpty() ? tr("Unable to copy video: %1").arg(item.display_name) : err);
-        }
-      } else {
-        QString open_err;
-        std::unique_ptr<CinematicDecoder> decoder = open_cinematic_file(source_path, &open_err);
-        if (!decoder) {
-          failures.push_back(open_err.isEmpty()
-                               ? tr("Only CIN/ROQ frame export is supported for %1.").arg(item.display_name)
-                               : open_err);
-          continue;
-        }
-
-        const QFileInfo target_info(target_path);
-        const QString frame_root = QDir(target_info.absolutePath()).filePath(target_info.completeBaseName() + "_frames");
-        if (!QDir().mkpath(frame_root)) {
-          failures.push_back(tr("Unable to create frame output folder: %1").arg(frame_root));
-          continue;
-        }
-
-        QByteArray pcm_audio;
-        int frame_index = 0;
-        CinematicFrame frame;
-        QString decode_err;
-        while (decoder->decode_next(&frame, &decode_err)) {
-          const QString image_ext = (options.video_mode == "frames_jpg") ? "jpg" : "png";
-          const QString frame_name = QString("frame_%1.%2").arg(frame_index, 6, 10, QLatin1Char('0')).arg(image_ext);
-          const QString frame_path = QDir(frame_root).filePath(frame_name);
-          const QByteArray fmt = image_ext.toUpper().toLatin1();
-          const int quality = (image_ext == "jpg") ? options.video_quality : -1;
-          if (!frame.image.save(frame_path, fmt.constData(), quality)) {
-            failures.push_back(tr("Unable to write video frame: %1").arg(frame_path));
-            break;
-          }
-          if (options.video_export_audio && !frame.audio_pcm.isEmpty()) {
-            pcm_audio += frame.audio_pcm;
-          }
-          ++frame_index;
-        }
-
-        if (frame_index <= 0) {
-          failures.push_back(decode_err.isEmpty()
-                               ? tr("No frames were decoded from: %1").arg(item.display_name)
-                               : decode_err);
-          continue;
-        }
-
-        if (options.video_export_audio && !pcm_audio.isEmpty()) {
-          const QByteArray wav = pcm_to_wav_bytes(pcm_audio, decoder->info());
-          const QString audio_path = QDir(frame_root).filePath("audio.wav");
-          if (!write_bytes_file(audio_path, wav, &err)) {
-            failures.push_back(err.isEmpty() ? tr("Unable to write cinematic audio: %1").arg(audio_path) : err);
-          }
-        }
-        ok = true;
-      }
-    } else if (item.category == ConversionCategory::Archive) {
-      if (options.archive_mode == "copy") {
-        ok = copy_file_stream(source_path, target_path, &err);
-        if (!ok) {
-          failures.push_back(err.isEmpty() ? tr("Unable to copy archive: %1").arg(item.display_name) : err);
-        }
-      } else {
-        Archive nested;
-        QString load_err;
-        if (!nested.load(source_path, &load_err) || !nested.is_loaded()) {
-          failures.push_back(load_err.isEmpty() ? tr("Unable to open nested archive: %1").arg(item.display_name) : load_err);
-          continue;
-        }
-        const QFileInfo info(target_path);
-        const QString unpack_dir = QDir(info.absolutePath()).filePath(info.completeBaseName());
-        int extracted = 0;
-        if (!extract_archive_prefix_to_directory(nested, QString(), unpack_dir, &err, &extracted)) {
-          failures.push_back(err.isEmpty() ? tr("Unable to extract nested archive: %1").arg(item.display_name) : err);
-          continue;
-        }
-        ok = true;
-      }
-    } else if (item.category == ConversionCategory::Model) {
-      if (options.model_mode == "copy") {
-        ok = copy_file_stream(source_path, target_path, &err);
-      } else {
-        QString load_err;
-        const std::optional<LoadedModel> model = load_model_file(source_path, &load_err);
-        if (!model.has_value()) {
-          failures.push_back(load_err.isEmpty() ? tr("Unable to decode model: %1").arg(item.display_name) : load_err);
-          continue;
-        }
-        if (options.model_mode == "obj") {
-          target_path = change_file_extension(target_path, "obj");
-          ok = write_model_obj(*model, target_path, &err);
-        } else {
-          target_path = change_file_extension(target_path, "txt");
-          ok = write_bytes_file(target_path, model_summary_text(*model).toUtf8(), &err);
-        }
-      }
-      if (!ok) {
-        failures.push_back(err.isEmpty() ? tr("Unable to convert model: %1").arg(item.display_name) : err);
-      }
-    } else if (item.category == ConversionCategory::Map) {
-      if (options.map_mode == "copy") {
-        ok = copy_file_stream(source_path, target_path, &err);
-      } else if (options.map_mode == "preview" && is_bsp_file_name(item.display_name)) {
-        const BspPreviewResult preview = render_bsp_preview_bytes(source_bytes, item.display_name, BspPreviewStyle::Lightmapped, options.map_preview_size);
-        if (!preview.ok()) {
-          failures.push_back(preview.error.isEmpty() ? tr("Unable to render map preview: %1").arg(item.display_name) : preview.error);
-          continue;
-        }
-        target_path = change_file_extension(target_path, "png");
-        const QFileInfo info(target_path);
-        if (!QDir(info.absolutePath()).exists() && !QDir().mkpath(info.absolutePath())) {
-          failures.push_back(tr("Unable to create output directory: %1").arg(info.absolutePath()));
-          continue;
-        }
-        ok = preview.image.save(target_path, "PNG");
-      } else {
-        target_path = change_file_extension(target_path, "txt");
-        ok = write_bytes_file(target_path, map_summary_text(source_bytes, item.display_name).toUtf8(), &err);
-      }
-      if (!ok) {
-        failures.push_back(err.isEmpty() ? tr("Unable to convert map: %1").arg(item.display_name) : err);
-      }
-    } else if (item.category == ConversionCategory::Text) {
-      if (options.text_mode == "copy") {
-        ok = copy_file_stream(source_path, target_path, &err);
-      } else {
-        if (!looks_like_text(source_bytes)) {
-          failures.push_back(tr("Skipped non-text payload: %1").arg(item.display_name));
-          ++skipped;
-          continue;
-        }
-        const QByteArray normalized = normalize_text_bytes(source_bytes, options.text_newlines);
-        ok = write_bytes_file(target_path, normalized, &err);
-      }
-      if (!ok) {
-        failures.push_back(err.isEmpty() ? tr("Unable to convert text: %1").arg(item.display_name) : err);
-      }
-    } else {
-      ok = copy_file_stream(source_path, target_path, &err);
-      if (!ok) {
-        failures.push_back(err.isEmpty() ? tr("Unable to copy file: %1").arg(item.display_name) : err);
-      }
-    }
-
-    if (ok) {
+    if (result.ok) {
       ++converted_ok;
+    } else if (result.skipped) {
+      ++skipped;
+    } else {
+      failures.push_back(result.error.isEmpty()
+                           ? tr("Unable to convert asset: %1").arg(item.display_name)
+                           : result.error);
     }
   }
 

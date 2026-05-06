@@ -107,6 +107,7 @@ core_sources = files(
   'archive/archive_session.cpp',
   'archive/dir_archive.cpp',
   'archive/archive_search_index.cpp',
+  'conversion/asset_conversion.cpp',
   'foundation/performance_metrics.cpp',
   'extensions/extension_plugin.cpp',
   'resources/resources_archive.cpp',
@@ -115,7 +116,9 @@ core_sources = files(
   'formats/dds_image.cpp',
   'formats/fontdat_font.cpp',
   'formats/ftx_image.cpp',
+  'formats/bsp_decompiler.cpp',
   'formats/bsp_preview.cpp',
+  'formats/game_palette.cpp',
   'formats/idtech4_map.cpp',
   'formats/idtech_asset_loader.cpp',
   'formats/idwav_audio.cpp',
@@ -159,13 +162,19 @@ pakfu_extensions_public_headers = files(
   'extensions/extension_plugin.h',
 )
 
+pakfu_conversion_public_headers = files(
+  'conversion/asset_conversion.h',
+)
+
 pakfu_formats_public_headers = files(
+  'formats/bsp_decompiler.h',
   'formats/bsp_preview.h',
   'formats/cin_cinematic.h',
   'formats/cinematic.h',
   'formats/dds_image.h',
   'formats/fontdat_font.h',
   'formats/ftx_image.h',
+  'formats/game_palette.h',
   'formats/idtech4_map.h',
   'formats/idtech_asset_loader.h',
   'formats/idwav_audio.h',
@@ -303,6 +312,7 @@ pakfu_core_dep = declare_dependency(
 
 install_headers(pakfu_core_public_headers, subdir: 'pakfu')
 install_headers(pakfu_archive_public_headers, subdir: 'pakfu/archive')
+install_headers(pakfu_conversion_public_headers, subdir: 'pakfu/conversion')
 install_headers(pakfu_extensions_public_headers, subdir: 'pakfu/extensions')
 install_headers(pakfu_formats_public_headers, subdir: 'pakfu/formats')
 install_headers(pakfu_game_public_headers, subdir: 'pakfu/game')
@@ -458,6 +468,16 @@ support_matrix_fixture_test = executable(
 )
 
 test('support-matrix-fixtures', support_matrix_fixture_test)
+
+conversion_palette_test = executable(
+  'conversion_palette_test',
+  ['tests/conversion_palette_test.cpp'],
+  include_directories: pakfu_includes,
+  dependencies: [pakfu_core_dep],
+  install: false,
+)
+
+test('conversion-palette', conversion_palette_test)
 
 if fuzzing_enabled
   fuzz_test_env = environment()

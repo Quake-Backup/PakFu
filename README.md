@@ -88,10 +88,11 @@ aligned without carrying build instructions or repository maintenance notes.
 - Sidebar-driven Workspace lenses and a top-level Quick Open/Search box (`Ctrl+K`) for faster archive, file, and workspace lookup.
 - Nested container mounting (open archives inside archives).
 - One-click `Extract Selected` and `Extract All` workflows for the active archive tab.
-- Batch conversion tool for selected assets with category tabs (images, video, archives, models, sound, maps, text, other).
+- Conversion workspace for selected assets with category tabs (images, video, archives, models, sound, maps, text, other), output layout controls, and overwrite policy backed by the same conversion engine as the CLI.
 - Manifest-driven extension commands with capability negotiation and GUI import/write-back outputs.
 - An installable `pakfu_core` static library with public headers and pkg-config metadata for non-UI archive, format, search, game-profile, and extension code.
-- Image batch conversion supports input from all supported image preview formats, including Heretic II `m8` and `m32` textures, and output to all supported image-writer formats (`png`, `jpg`, `jpeg`, `bmp`, `gif`, `tga`, `tif`, `tiff`, `pcx`, `wal`, `swl`, `mip`, `lmp`, `ftx`, `dds`) with format-aware settings (quality, compression, palette source, dithering, alpha threshold, embedded palette where applicable).
+- Image conversion supports input from all supported image preview formats, including Heretic II `m8` and `m32` textures, and output to all supported image-writer formats (`png`, `jpg`, `jpeg`, `bmp`, `gif`, `tga`, `tif`, `tiff`, `pcx`, `wal`, `swl`, `mip`, `lmp`, `ftx`, `dds`) with format-aware settings (quality, compression, mip level/all mips, palette source/target, dithering, alpha threshold, embedded palette where applicable).
+- Media/map conversion includes CIN/ROQ frame and WAV audio export, IDWAV-to-WAV decode, backend-only media copy/metadata fallback, BSP-to-MAP export, and Doom IWAD/PWAD map lump export to UDMF/TEXTMAP `.map`.
 - Preview overviews surface asset context such as palette provenance, model companion files, shader texture dependency resolution, active 3D renderer state, and preview fallback notes.
 - Bitmap `.fontdat` previews resolve sibling atlas images and render the full 256-character set as an atlas-backed specimen.
 - Archive previews can be detached into a separate window and docked back into the archive tab.
@@ -147,10 +148,10 @@ quick reference.
 Notes:
 - Multimedia playback support depends on the installed Qt Multimedia backend and codecs.
 - `cin` and `roq` are also handled by built-in cinematic decoders.
-- Some indexed formats (`wal`, `mip`, selected `lmp` cases) use game palettes when required; Heretic II `m8` textures carry an embedded palette, while Heretic II `m32` textures store RGBA pixels.
+- Some indexed formats (`wal`, `mip`, selected `lmp` cases) use game palettes when required; Heretic II `m8`, SiN `swl`, paletted PCX/TGA, and embedded-palette MIP/LMP cases can feed palette conversion, while Heretic II `m32` textures store RGBA pixels.
 - Heretic II `bk` book sprites composite referenced `.m8` tiles, while `os` dynamic scripts are binary bytecode and open as metadata/opcode previews.
 - `.fontdat` bitmap fonts parse 256 glyph metrics and resolve sibling atlas images such as `.png` or `.tga` for full character-set previews and CLI preview export.
-- BSP inspector/preview supports Heretic II `IBSP`/converted `QBSP` maps with `.m32`/`.m8` texture resolution, plus Quake 3-derived families including FAKK variants used by Heavy Metal: F.A.K.K.2 and American McGee's Alice (`FAKK` v42 checksum-header BSPs).
+- BSP inspector/preview supports Heretic II `IBSP`/converted `QBSP` maps with `.m32`/`.m8` texture resolution, plus Quake 3-derived families including FAKK variants used by Heavy Metal: F.A.K.K.2 and American McGee's Alice (`FAKK` v42 checksum-header BSPs). Conversion can export best-effort `.map` files, with Quake-family lineage credited to ericw-tools `bsputil` and Quake III-family lineage credited to NetRadiant-Custom/Q3Map2.
 - idTech4 `.proc` compiled render descriptions render geometry in the 3D preview and scan `.mtr` declarations for texture resolution; `.map` source files remain text/metadata inspections, and collision-map rendering is not claimed.
 
 ## Build and Run
@@ -223,7 +224,8 @@ Core actions:
 - `--compare <archive-or-folder>` : compare selected content against another package; returns `1` when content differs and `2` on errors.
 - `--asset-graph <text|json|dot>` : export a dependency graph with archive hints, `.mtr` material declarations, and `.proc` material/texture relationships.
 - `--package-manifest <text|json>` : export a reproducibility manifest with sorted entry paths, sizes, mtimes, and SHA-256 hashes.
-- `--convert <format>` : convert selected images to a supported image-writer output (`png`, `jpg`, `bmp`, `gif`, `tga`, `tiff`, `pcx`, `wal`, `swl`, `mip`, `lmp`, `ftx`, `dds`) or IDWAV audio to `wav`.
+- `--convert <format>` : convert selected assets through the shared conversion backend. Image outputs include `png`, `jpg`, `bmp`, `gif`, `tga`, `tiff`, `pcx`, `wal`, `swl`, `mip`, `lmp`, `ftx`, `dds`; sound/map/video targets include `wav`, `map`, `txt`, and frame export formats.
+- Conversion controls: `--convert-kind image|sound|video|map|archive|model|text|other|auto`, `--palette-source adaptive|quake1|quake2|embedded|game`, `--palette-target adaptive|quake1|quake2|embedded|game`, `--dither on|off`, `--alpha-threshold <0..255>`, `--mip-level <n|all>`, `--bsp-decompile-mode best|geomonly|entities|hull`, `--video-frames png|jpg`, `--frame-step <n>`, `--export-audio`.
 - `--preview-export <entry>` : export the CLI preview rendition of one entry; images and `.fontdat` character charts write image files, text and binary entries write bytes.
 - `--list-plugins` : list discovered extension commands.
 - `--plugin-report` : print extension search roots, trust scope, manifest warnings, and per-command capability notes.

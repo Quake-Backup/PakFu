@@ -78,6 +78,12 @@
   - Heretic II: built-in Quake II-family BSP loader support for native `IBSP` maps and converted `QBSP` maps, including Heretic II texinfo flag detection, 64-byte converted texture names, and `.m32`/`.m8` texture lookup priority; format reference credited to [0lvin/heretic2](https://github.com/0lvin/heretic2)
   - idTech4: `.proc` compiled render descriptions are parsed into the shared 3D preview mesh path, with `.mtr` companion material declarations scanned for diffuse/editor texture references; `.map` source files remain text/metadata-inspected, and PakFu does not currently claim idTech4 collision-map rendering
 
+- Conversion backend:
+  - No new runtime dependency is required; GUI and CLI use the shared C++ `conversion` layer.
+  - Image conversion uses built-in/Qt image loaders and built-in writers, including palette-aware PCX/WAL/SWL/MIP/LMP output. Palette presets include adaptive, Quake `gfx/palette.lmp`, Quake II `pics/colormap.pcx`, embedded PCX/TGA/SWL/M8/MIP/LMP palettes, active game defaults when discoverable, and protected transparent/fullbright index handling.
+  - CIN/ROQ conversion uses PakFu's built-in cinematic decoders for frame sequences and optional WAV audio. Backend-only audio/video formats copy through and write metadata when no built-in decoder exists.
+  - BSP-to-MAP export is a built-in best-effort decompile path with entity-lump export where common Quake-family/Q2/Q3 headers preserve it. Quake/Hexen II/Quake II-family behavior is credited to ericw-tools `bsputil`; Quake III-family behavior is credited to NetRadiant-Custom/Q3Map2. Doom/idTech1 WAD map lump export is credited to Omgifol and DoomWiki map-format documentation.
+
 - Cinematics (built-in decoders; used for thumbnails + playback widget):
   - CIN: id Quake II cinematic (PAL8 + optional PCM audio)
   - ROQ: id RoQ (vector quantized video + optional RoQ DPCM audio)

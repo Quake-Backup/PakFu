@@ -16,6 +16,9 @@ struct ImageWriteOptions {
 	bool dither = true;
 	// Paletted conversions: alpha <= threshold maps to transparent index (255).
 	int alpha_threshold = 127;
+	// Paletted conversions: avoid assigning Quake fullbright indexes (224..254)
+	// during nearest-color remapping unless a caller disables this explicitly.
+	bool protect_fullbright_indexes = true;
 	// When writing MIP/LMP, include an embedded 256-color palette trailer.
 	bool embed_palette = true;
 	// Optional palette override for paletted encoders (must contain 256 entries).
@@ -34,4 +37,3 @@ struct ImageWriteOptions {
                                     const QString& file_path,
                                     const ImageWriteOptions& options,
                                     QString* error);
-

@@ -25,6 +25,17 @@ struct CliOptions {
   QString save_format;
   QString compare_path;
   QString convert_format;
+  QString convert_kind;
+  QString palette_source;
+  QString palette_target;
+  QString dither_mode;
+  int alpha_threshold = -1;
+  QString mip_level;
+  QString bsp_decompile_mode;
+  QString video_frames;
+  int frame_step = 1;
+  bool export_audio = true;
+  bool export_audio_set = false;
   QString asset_graph_format;
   QString package_manifest_format;
   QString preview_export_entry;

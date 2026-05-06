@@ -207,6 +207,7 @@ void append_u32_le(QByteArray* bytes, quint32 value) {
                                   bool reserve_index_255,
                                   bool dither,
                                   int alpha_threshold,
+                                  bool protect_fullbright_indexes,
                                   QuantizedImage* out,
                                   QString* error) {
 	if (error) {
@@ -265,7 +266,7 @@ void append_u32_le(QByteArray* bytes, quint32 value) {
 
 	const int width = src.width();
 	const int height = src.height();
-	const int max_opaque_index = reserve_index_255 ? 254 : 255;
+	const int max_opaque_index = protect_fullbright_indexes ? 223 : (reserve_index_255 ? 254 : 255);
 	const int alpha_cutoff = qBound(0, alpha_threshold, 255);
 
 	QByteArray indices;
@@ -280,12 +281,10 @@ void append_u32_le(QByteArray* bytes, quint32 value) {
 		for (int x = 0; x < width; ++x) {
 			uchar idx = idx_row[x];
 			const QRgb pixel = src_row[x];
-			if (reserve_index_255) {
-				if (qAlpha(pixel) <= alpha_cutoff) {
-					idx = 255;
-				} else if (idx == 255) {
-					idx = static_cast<uchar>(nearest_palette_index(pixel, palette, max_opaque_index, &remap_cache));
-				}
+			if (reserve_index_255 && qAlpha(pixel) <= alpha_cutoff) {
+				idx = 255;
+			} else if (idx > max_opaque_index) {
+				idx = static_cast<uchar>(nearest_palette_index(pixel, palette, max_opaque_index, &remap_cache));
 			}
 			out_row[x] = idx;
 		}
@@ -340,7 +339,7 @@ void append_u32_le(QByteArray* bytes, quint32 value) {
 	*out_h = mip_dims(source.height());
 
 	QuantizedImage q0;
-	if (!quantize_image(source, options.palette, true, options.dither, options.alpha_threshold, &q0, error)) {
+	if (!quantize_image(source, options.palette, true, options.dither, options.alpha_threshold, options.protect_fullbright_indexes, &q0, error)) {
 		return false;
 	}
 	if (q0.width != (*out_w)[0] || q0.height != (*out_h)[0]) {
@@ -358,7 +357,7 @@ void append_u32_le(QByteArray* bytes, quint32 value) {
 		const int h = (*out_h)[static_cast<size_t>(level)];
 		const QImage mip = source.scaled(w, h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 		QuantizedImage q;
-		if (!quantize_image(mip, out_palette, true, options.dither, options.alpha_threshold, &q, error)) {
+		if (!quantize_image(mip, out_palette, true, options.dither, options.alpha_threshold, options.protect_fullbright_indexes, &q, error)) {
 			return false;
 		}
 		(*out_mips)[static_cast<size_t>(level)] = q.indices;
@@ -566,7 +565,7 @@ void append_u32_le(QByteArray* bytes, quint32 value) {
 	*out = {};
 
 	QuantizedImage quantized;
-	if (!quantize_image(source, options.palette, true, options.dither, options.alpha_threshold, &quantized, error)) {
+	if (!quantize_image(source, options.palette, true, options.dither, options.alpha_threshold, options.protect_fullbright_indexes, &quantized, error)) {
 		return false;
 	}
 
@@ -626,7 +625,7 @@ void append_pcx_rle_row(const uchar* row, int row_len, QByteArray* out) {
 	*out = {};
 
 	QuantizedImage quantized;
-	if (!quantize_image(source, options.palette, true, options.dither, options.alpha_threshold, &quantized, error)) {
+	if (!quantize_image(source, options.palette, true, options.dither, options.alpha_threshold, options.protect_fullbright_indexes, &quantized, error)) {
 		return false;
 	}
 

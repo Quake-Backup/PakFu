@@ -27,12 +27,16 @@
 #include "archive/archive.h"
 #include "archive/archive_search_index.h"
 #include "archive/path_safety.h"
+#include "conversion/asset_conversion.h"
 #include "extensions/extension_plugin.h"
 #include "formats/fontdat_font.h"
+#include "formats/game_palette.h"
 #include "formats/idtech4_map.h"
 #include "formats/idwav_audio.h"
 #include "formats/image_loader.h"
 #include "formats/image_writer.h"
+#include "formats/lmp_image.h"
+#include "formats/pcx_image.h"
 #include "game/game_auto_detect.h"
 #include "game/game_set.h"
 #include "pakfu_config.h"
@@ -206,7 +210,8 @@ bool looks_like_text(const QByteArray& bytes) {
 
 bool is_decodable_image_ext(const QString& ext) {
   static const QSet<QString> kImageExts = {
-    "dds", "ftx", "jpg", "jpeg", "lmp", "m8", "m32", "mip", "pcx", "png", "swl", "tga", "wal",
+    "bmp", "dds", "ftx", "gif", "jpg", "jpeg", "lmp", "m8", "m32", "mip", "pcx", "png", "swl",
+    "tga", "tif", "tiff", "wal",
   };
   return kImageExts.contains(ext.toLower());
 }
@@ -726,6 +731,103 @@ int run_save_as_cli(const Archive& archive,
   return 0;
 }
 
+PakFu::Palettes::PaletteSet collect_conversion_palettes(const Archive& archive) {
+  PakFu::Palettes::PaletteSet palettes;
+  const auto read_entry_by_lower = [&](const QStringList& candidates, QByteArray* out, QString* found_name) -> bool {
+    QHash<QString, QString> by_lower;
+    for (const ArchiveEntry& entry : archive.entries()) {
+      const QString normalized = normalize_archive_entry_name(entry.name);
+      if (!normalized.isEmpty()) {
+        by_lower.insert(normalized.toLower(), entry.name);
+      }
+    }
+    for (const QString& candidate : candidates) {
+      const QString found = by_lower.value(normalize_archive_entry_name(candidate).toLower());
+      if (found.isEmpty()) {
+        continue;
+      }
+      QString read_err;
+      if (archive.read_entry_bytes(found, out, &read_err, 8LL * 1024 * 1024)) {
+        if (found_name) {
+          *found_name = found;
+        }
+        return true;
+      }
+    }
+    return false;
+  };
+
+  QByteArray palette_bytes;
+  QString found;
+  if (read_entry_by_lower({"gfx/palette.lmp", "palette.lmp", "gfx/palette"}, &palette_bytes, &found)) {
+    QString pal_err;
+    if (extract_lmp_palette_256(palette_bytes, &palettes.quake1, &pal_err)) {
+      palettes.quake1_source = found;
+    }
+  }
+  if (read_entry_by_lower({"pics/colormap.pcx", "colormap.pcx"}, &palette_bytes, &found)) {
+    QString pal_err;
+    if (extract_pcx_palette_256(palette_bytes, &palettes.quake2, &pal_err)) {
+      palettes.quake2_source = found;
+    }
+  }
+  if (palettes.game.isEmpty()) {
+    if (palettes.quake2.size() == 256) {
+      palettes.game = palettes.quake2;
+      palettes.game_source = palettes.quake2_source;
+    } else if (palettes.quake1.size() == 256) {
+      palettes.game = palettes.quake1;
+      palettes.game_source = palettes.quake1_source;
+    }
+  }
+  return palettes;
+}
+
+PakFu::Conversion::ConvertKind infer_convert_kind(const QString& requested_key,
+                                                  PakFu::Conversion::ConvertKind explicit_kind) {
+  if (explicit_kind != PakFu::Conversion::ConvertKind::Auto) {
+    return explicit_kind;
+  }
+  if (supported_image_write_formats().contains(normalize_image_write_format(requested_key))) {
+    return PakFu::Conversion::ConvertKind::Image;
+  }
+  if (requested_key == "wav") {
+    return PakFu::Conversion::ConvertKind::Sound;
+  }
+  if (requested_key == "map" || requested_key == "udmf") {
+    return PakFu::Conversion::ConvertKind::Map;
+  }
+  if (requested_key == "txt") {
+    return PakFu::Conversion::ConvertKind::Map;
+  }
+  return PakFu::Conversion::ConvertKind::Auto;
+}
+
+bool doom_group_matches_selection(const Archive& archive,
+                                  const PakFu::Conversion::DoomMapGroup& group,
+                                  const QStringList& entry_filters,
+                                  const QStringList& prefix_filters) {
+  if (!has_selection_filters(entry_filters, prefix_filters)) {
+    return true;
+  }
+  if (group.marker_index >= 0 && group.marker_index < archive.entries().size()) {
+    const QString marker_name = normalize_archive_entry_name(archive.entries()[group.marker_index].name);
+    if (entry_matches_filters(marker_name, entry_filters, prefix_filters)) {
+      return true;
+    }
+  }
+  for (const int idx : group.lump_indexes) {
+    if (idx < 0 || idx >= archive.entries().size()) {
+      continue;
+    }
+    const QString lump_name = normalize_archive_entry_name(archive.entries()[idx].name);
+    if (entry_matches_filters(lump_name, entry_filters, prefix_filters)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 int run_convert_cli(const Archive& archive,
                     const CliOptions& options,
                     const QFileInfo& archive_info,
@@ -733,133 +835,159 @@ int run_convert_cli(const Archive& archive,
                     const QStringList& prefix_filters,
                     QTextStream& out,
                     QTextStream& err) {
-  const QString requested_format = options.convert_format.trimmed();
-  QString requested_key = requested_format.toLower();
+  QString requested_key = options.convert_format.trimmed().toLower();
   if (requested_key.startsWith('.')) {
     requested_key.remove(0, 1);
   }
-  const bool convert_idwav = requested_key == "wav";
-  const QString format = convert_idwav ? QString("wav") : normalize_image_write_format(requested_format);
-  if (!convert_idwav && (format.isEmpty() || !supported_image_write_formats().contains(format))) {
-    err << "Unsupported conversion format: " << requested_format << "\n";
-    err << "Supported formats: " << supported_image_write_formats().join(", ") << ", wav\n";
+
+  const PakFu::Conversion::ConvertKind parsed_kind =
+    PakFu::Conversion::parse_convert_kind(options.convert_kind, PakFu::Conversion::ConvertKind::Auto);
+  const PakFu::Conversion::ConvertKind kind = infer_convert_kind(requested_key, parsed_kind);
+  if (parsed_kind == PakFu::Conversion::ConvertKind::Auto && kind == PakFu::Conversion::ConvertKind::Auto) {
+    err << "Unsupported conversion target: " << options.convert_format << "\n";
+    err << "Use an image format, wav, map, txt, or set --convert-kind for category-specific copy/export modes.\n";
     return 2;
+  }
+
+  PakFu::Conversion::AssetConversionOptions conversion;
+  conversion.kind = kind;
+  conversion.requested_format = requested_key;
+  conversion.create_category_subdirs = false;
+  conversion.preserve_selection_layout = true;
+  conversion.palette_source = PakFu::Palettes::parse_palette_mode(options.palette_source, PakFu::Palettes::PaletteMode::Auto);
+  conversion.palette_target = PakFu::Palettes::parse_palette_mode(options.palette_target, PakFu::Palettes::PaletteMode::Auto);
+  conversion.image_dither = options.dither_mode.compare("off", Qt::CaseInsensitive) != 0 &&
+                            options.dither_mode.compare("false", Qt::CaseInsensitive) != 0 &&
+                            options.dither_mode.compare("0", Qt::CaseInsensitive) != 0;
+  if (options.alpha_threshold >= 0) {
+    conversion.image_alpha_threshold = options.alpha_threshold;
+  }
+  if (options.mip_level.compare("all", Qt::CaseInsensitive) == 0) {
+    conversion.image_all_mips = true;
+  } else if (!options.mip_level.trimmed().isEmpty()) {
+    bool ok = false;
+    const int mip = options.mip_level.toInt(&ok);
+    if (ok) {
+      conversion.image_mip_level = qMax(0, mip);
+    }
+  }
+  conversion.bsp_decompile_mode = options.bsp_decompile_mode.trimmed().isEmpty() ? "best" : options.bsp_decompile_mode.trimmed();
+  conversion.video_frame_step = std::max(1, options.frame_step);
+  conversion.video_export_audio = options.export_audio;
+
+  if (kind == PakFu::Conversion::ConvertKind::Image) {
+    const QString image_format = normalize_image_write_format(requested_key);
+    if (image_format.isEmpty() || !supported_image_write_formats().contains(image_format)) {
+      err << "Unsupported image conversion format: " << options.convert_format << "\n";
+      err << "Supported image formats: " << supported_image_write_formats().join(", ") << "\n";
+      return 2;
+    }
+    conversion.image_format = image_format;
+  } else if (kind == PakFu::Conversion::ConvertKind::Sound) {
+    conversion.sound_mode = requested_key == "copy" ? "copy" : "wav";
+  } else if (kind == PakFu::Conversion::ConvertKind::Video) {
+    const QString frame_format = options.video_frames.trimmed().toLower();
+    conversion.video_mode = (frame_format == "jpg" || requested_key == "jpg" || requested_key == "jpeg") ? "frames_jpg" : "frames_png";
+    if (requested_key == "copy") {
+      conversion.video_mode = "copy";
+    }
+  } else if (kind == PakFu::Conversion::ConvertKind::Map) {
+    conversion.map_mode = (requested_key == "txt") ? "summary" : ((requested_key == "png") ? "preview" : "decompile");
   }
 
   QString out_dir = options.output_dir.trimmed();
   if (out_dir.isEmpty()) {
     const QString base = archive_info.completeBaseName().isEmpty() ? "archive" : archive_info.completeBaseName();
-    out_dir = QDir::current().filePath(base + "_" + format);
+    out_dir = QDir::current().filePath(base + "_" + requested_key);
   }
+  conversion.output_dir = out_dir;
   QDir od(out_dir);
   if (!od.exists() && !od.mkpath(".")) {
     err << "Unable to create output directory: " << QFileInfo(out_dir).absoluteFilePath() << "\n";
     return 2;
   }
 
-  QVector<const ArchiveEntry*> selected = select_entries(archive.entries(), entry_filters, prefix_filters, false);
-  const bool explicit_selection = has_selection_filters(entry_filters, prefix_filters);
-  if (!explicit_selection) {
-    QVector<const ArchiveEntry*> convertible;
-    convertible.reserve(selected.size());
-    for (const ArchiveEntry* e : selected) {
-      if (!e) {
-        continue;
-      }
-      if (convert_idwav) {
-        if (is_idwav_file_name(e->name)) {
-          convertible.push_back(e);
-        }
-      } else if (is_decodable_image_ext(file_ext_lower(e->name))) {
-        convertible.push_back(e);
-      }
-    }
-    selected = std::move(convertible);
-  }
-  if (selected.isEmpty()) {
-    err << "No convertible entries matched the conversion input.\n";
-    return 2;
-  }
-
   int ok_count = 0;
   int skipped = 0;
   int failed = 0;
+
+  if ((kind == PakFu::Conversion::ConvertKind::Map || kind == PakFu::Conversion::ConvertKind::Auto) &&
+      archive.is_doom_wad()) {
+    const QVector<PakFu::Conversion::DoomMapGroup> groups = PakFu::Conversion::discover_doom_map_groups(archive);
+    for (const PakFu::Conversion::DoomMapGroup& group : groups) {
+      if (!doom_group_matches_selection(archive, group, entry_filters, prefix_filters)) {
+        continue;
+      }
+      const PakFu::Conversion::AssetConversionResult result =
+        PakFu::Conversion::convert_doom_map_group(archive, group, out_dir);
+      if (result.ok) {
+        ++ok_count;
+      } else {
+        ++failed;
+        err << "Convert failed (" << group.marker << "): " << result.error << "\n";
+      }
+    }
+  }
+
+  QVector<const ArchiveEntry*> selected = select_entries(archive.entries(), entry_filters, prefix_filters, false);
+  QVector<const ArchiveEntry*> convertible;
+  convertible.reserve(selected.size());
   for (const ArchiveEntry* entry : selected) {
     if (!entry) {
       continue;
     }
     const QString name = normalize_archive_entry_name(entry->name);
-    if (!is_safe_archive_entry_name(name) || name.endsWith('/')) {
-      ++skipped;
-      err << "Skipping unsafe entry: " << entry->name << "\n";
+    if (name.isEmpty() || name.endsWith('/')) {
       continue;
     }
-    if (convert_idwav) {
-      if (!is_idwav_file_name(name)) {
-        if (explicit_selection) {
-          ++failed;
-          err << "Convert failed (" << name << "): unsupported IDWAV input format.\n";
-        } else {
-          ++skipped;
-        }
+    const PakFu::Conversion::AssetCategory category = PakFu::Conversion::classify_file_name(name);
+    if (category == PakFu::Conversion::AssetCategory::Other) {
+      continue;
+    }
+    if (!PakFu::Conversion::category_matches_kind(category, kind)) {
+      continue;
+    }
+    if (archive.is_doom_wad() && kind == PakFu::Conversion::ConvertKind::Map && requested_key != "txt") {
+      const QString canonical = QFileInfo(name).fileName().toUpper();
+      if (canonical.startsWith("MAP") || canonical.startsWith("E") || canonical == "THINGS" ||
+          canonical == "LINEDEFS" || canonical == "SIDEDEFS" || canonical == "VERTEXES" ||
+          canonical == "SECTORS") {
         continue;
       }
-    } else if (!is_decodable_image_ext(file_ext_lower(name))) {
-      if (explicit_selection) {
-        ++failed;
-        err << "Convert failed (" << name << "): unsupported image input format.\n";
-      } else {
-        ++skipped;
-      }
-      continue;
     }
+    convertible.push_back(entry);
+  }
 
-    QByteArray bytes;
-    QString read_err;
-    if (!archive.read_entry_bytes(name, &bytes, &read_err)) {
-      ++failed;
-      err << (read_err.isEmpty() ? QString("Unable to read entry: %1\n").arg(name) : read_err + "\n");
-      continue;
-    }
+  if (convertible.isEmpty() && ok_count == 0) {
+    err << "No convertible entries matched the conversion input.\n";
+    return 2;
+  }
 
-    if (convert_idwav) {
-      const IdWavDecodeResult decoded = decode_idwav_to_wav_bytes(bytes);
-      if (!decoded.ok()) {
-        ++failed;
-        err << "Convert failed (" << name << "): "
-            << (decoded.error.isEmpty() ? "Unable to decode IDWAV audio." : decoded.error) << "\n";
-        continue;
-      }
-      const QString dest = od.filePath(change_file_extension(name, "wav"));
-      QString write_err;
-      if (!write_bytes_file(dest, decoded.wav_bytes, &write_err)) {
-        ++failed;
-        err << (write_err.isEmpty() ? QString("Unable to write converted audio: %1\n").arg(dest) : write_err + "\n");
-        continue;
-      }
+  QTemporaryDir temp;
+  QVector<CliDiskFile> files;
+  QString collect_err;
+  if (!convertible.isEmpty() && !collect_disk_files(archive, convertible, &temp, &files, &collect_err)) {
+    err << (collect_err.isEmpty() ? "Unable to prepare conversion input files.\n" : collect_err + "\n");
+    return 2;
+  }
+
+  const PakFu::Palettes::PaletteSet palettes = collect_conversion_palettes(archive);
+  for (const CliDiskFile& file : files) {
+    PakFu::Conversion::AssetConversionInput input;
+    input.display_name = QFileInfo(file.archive_name).fileName();
+    input.relative_path = file.archive_name;
+    input.source_path = file.source_path;
+    const PakFu::Conversion::AssetConversionResult result =
+      PakFu::Conversion::convert_asset_file(input, conversion, palettes);
+    if (result.ok) {
       ++ok_count;
-      continue;
-    }
-
-    const ImageDecodeResult decoded = decode_image_bytes(bytes, name, {});
-    if (!decoded.ok()) {
+    } else if (result.skipped) {
+      ++skipped;
+    } else {
       ++failed;
-      err << "Convert failed (" << name << "): "
-          << (decoded.error.isEmpty() ? "Unable to decode image." : decoded.error) << "\n";
-      continue;
+      err << "Convert failed (" << file.archive_name << "): "
+          << (result.error.isEmpty() ? "unknown conversion error" : result.error) << "\n";
     }
-
-    const QString dest = od.filePath(change_file_extension(name, format));
-    ImageWriteOptions write_opts;
-    write_opts.format = format;
-    write_opts.texture_name = QFileInfo(name).completeBaseName();
-    QString write_err;
-    if (!write_image_file(decoded.image, dest, write_opts, &write_err)) {
-      ++failed;
-      err << (write_err.isEmpty() ? QString("Unable to write converted image: %1\n").arg(dest) : write_err + "\n");
-      continue;
-    }
-    ++ok_count;
   }
 
   out << "Converted: " << ok_count << " file(s)\n";
@@ -2351,7 +2479,11 @@ bool wants_cli(int argc, char** argv) {
         key == "--entry" || key == "--prefix" || key == "--mount" ||
         key == "--save-as" || key == "--format" || key == "--quakelive-encrypt-pk3" ||
         key == "--validate" || key == "--compare" || key == "--asset-graph" ||
-        key == "--package-manifest" || key == "--convert" || key == "--preview-export" ||
+        key == "--package-manifest" || key == "--convert" || key == "--convert-kind" ||
+        key == "--palette-source" || key == "--palette-target" || key == "--dither" ||
+        key == "--alpha-threshold" || key == "--mip-level" || key == "--bsp-decompile-mode" ||
+        key == "--video-frames" || key == "--frame-step" || key == "--export-audio" ||
+        key == "--preview-export" ||
         key == "--check-updates" || key == "--update-repo" || key == "--update-channel" ||
         key == "--platform-report" || key == "--plugin-report" ||
         key == "--list-game-sets" || key == "--auto-detect-game-sets" || key == "--select-game-set" ||
@@ -2396,7 +2528,17 @@ CliParseResult parse_cli(QCoreApplication& app, CliOptions& options, QString* ou
   const QCommandLineOption compare_option("compare", "Compare the loaded archive with another archive or folder (returns 1 when content differs).", "archive");
   const QCommandLineOption asset_graph_option("asset-graph", "Export an asset dependency graph (text, json, dot).", "format");
   const QCommandLineOption package_manifest_option("package-manifest", "Export a reproducibility manifest with entry sizes and SHA-256 hashes (text, json).", "format");
-  const QCommandLineOption convert_option("convert", "Convert selected image entries to an output image format.", "format");
+  const QCommandLineOption convert_option("convert", "Convert selected entries to an output format or conversion target.", "format");
+  const QCommandLineOption convert_kind_option("convert-kind", "Conversion category (image, sound, video, map, archive, model, text, other, auto).", "kind");
+  const QCommandLineOption palette_source_option("palette-source", "Palette source for indexed image inputs (adaptive, quake1, quake2, embedded, game).", "mode");
+  const QCommandLineOption palette_target_option("palette-target", "Palette target for indexed image outputs (adaptive, quake1, quake2, embedded, game).", "mode");
+  const QCommandLineOption dither_option("dither", "Palette dithering for 8-bit outputs (on, off).", "mode");
+  const QCommandLineOption alpha_threshold_option("alpha-threshold", "Alpha cutoff for transparent palette index mapping (0..255).", "value");
+  const QCommandLineOption mip_level_option("mip-level", "Mip level for mipmapped image inputs (number or all).", "level");
+  const QCommandLineOption bsp_decompile_mode_option("bsp-decompile-mode", "BSP decompile mode (best, geomonly, entities, hull).", "mode");
+  const QCommandLineOption video_frames_option("video-frames", "Video frame export image format (png, jpg).", "format");
+  const QCommandLineOption frame_step_option("frame-step", "Export every Nth video frame.", "n");
+  const QCommandLineOption export_audio_option("export-audio", "Export cinematic audio when present.");
   const QCommandLineOption preview_export_option("preview-export", "Export the preview rendition of one entry (images/FONTDAT become image files; text/binary falls back to bytes).", "entry");
   const QCommandLineOption list_plugins_option("list-plugins", "List discovered extension commands.");
   const QCommandLineOption plugin_report_option("plugin-report", "Print extension discovery, trust, and capability diagnostics.");
@@ -2451,6 +2593,16 @@ CliParseResult parse_cli(QCoreApplication& app, CliOptions& options, QString* ou
   parser.addOption(asset_graph_option);
   parser.addOption(package_manifest_option);
   parser.addOption(convert_option);
+  parser.addOption(convert_kind_option);
+  parser.addOption(palette_source_option);
+  parser.addOption(palette_target_option);
+  parser.addOption(dither_option);
+  parser.addOption(alpha_threshold_option);
+  parser.addOption(mip_level_option);
+  parser.addOption(bsp_decompile_mode_option);
+  parser.addOption(video_frames_option);
+  parser.addOption(frame_step_option);
+  parser.addOption(export_audio_option);
   parser.addOption(preview_export_option);
   parser.addOption(list_plugins_option);
   parser.addOption(plugin_report_option);
@@ -2512,6 +2664,27 @@ CliParseResult parse_cli(QCoreApplication& app, CliOptions& options, QString* ou
     options.package_manifest_format = "text";
   }
   options.convert_format = parser.value(convert_option);
+  options.convert_kind = parser.value(convert_kind_option);
+  options.palette_source = parser.value(palette_source_option);
+  options.palette_target = parser.value(palette_target_option);
+  options.dither_mode = parser.value(dither_option);
+  options.mip_level = parser.value(mip_level_option);
+  options.bsp_decompile_mode = parser.value(bsp_decompile_mode_option);
+  options.video_frames = parser.value(video_frames_option);
+  if (parser.isSet(alpha_threshold_option)) {
+    bool ok = false;
+    const int value = parser.value(alpha_threshold_option).toInt(&ok);
+    options.alpha_threshold = ok ? value : -2;
+  }
+  if (parser.isSet(frame_step_option)) {
+    bool ok = false;
+    const int value = parser.value(frame_step_option).toInt(&ok);
+    options.frame_step = ok ? value : 0;
+  }
+  options.export_audio_set = parser.isSet(export_audio_option);
+  if (options.export_audio_set) {
+    options.export_audio = true;
+  }
   options.preview_export_entry = parser.value(preview_export_option);
   options.list_plugins = parser.isSet(list_plugins_option);
   options.plugin_report = parser.isSet(plugin_report_option);
@@ -2621,7 +2794,91 @@ CliParseResult parse_cli(QCoreApplication& app, CliOptions& options, QString* ou
 
   if (parser.isSet(convert_option) && options.convert_format.trimmed().isEmpty()) {
     if (output) {
-      *output = normalize_output("--convert requires an output image format.") + '\n' + parser.helpText();
+      *output = normalize_output("--convert requires an output format or conversion target.") + '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+
+  const bool has_convert_control = parser.isSet(convert_kind_option) || parser.isSet(palette_source_option) ||
+                                   parser.isSet(palette_target_option) || parser.isSet(dither_option) ||
+                                   parser.isSet(alpha_threshold_option) || parser.isSet(mip_level_option) ||
+                                   parser.isSet(bsp_decompile_mode_option) || parser.isSet(video_frames_option) ||
+                                   parser.isSet(frame_step_option) || parser.isSet(export_audio_option);
+  if (has_convert_control && !parser.isSet(convert_option)) {
+    if (output) {
+      *output = normalize_output("Conversion controls require --convert.") + '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  if (options.alpha_threshold == -2 || options.alpha_threshold < -1 || options.alpha_threshold > 255) {
+    if (output) {
+      *output = normalize_output("--alpha-threshold must be an integer from 0 to 255.") + '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  if (parser.isSet(frame_step_option) && options.frame_step <= 0) {
+    if (output) {
+      *output = normalize_output("--frame-step must be a positive integer.") + '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  if (parser.isSet(convert_kind_option) &&
+      PakFu::Conversion::parse_convert_kind(options.convert_kind, PakFu::Conversion::ConvertKind::Other) ==
+        PakFu::Conversion::ConvertKind::Other &&
+      options.convert_kind.compare("other", Qt::CaseInsensitive) != 0) {
+    if (output) {
+      *output = normalize_output("--convert-kind must be image, sound, video, map, archive, model, text, other, or auto.") +
+                '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  const auto option_one_of = [](const QString& value, const QStringList& allowed) {
+    return allowed.contains(value.trimmed().toLower());
+  };
+  if (parser.isSet(palette_source_option) &&
+      !option_one_of(options.palette_source, {"auto", "adaptive", "quake", "quake1", "q1", "quake2", "q2", "embedded", "game"})) {
+    if (output) {
+      *output = normalize_output("--palette-source must be auto, adaptive, quake1, quake2, embedded, or game.") +
+                '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  if (parser.isSet(palette_target_option) &&
+      !option_one_of(options.palette_target, {"auto", "adaptive", "quake", "quake1", "q1", "quake2", "q2", "embedded", "game"})) {
+    if (output) {
+      *output = normalize_output("--palette-target must be auto, adaptive, quake1, quake2, embedded, or game.") +
+                '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  if (parser.isSet(dither_option) && !option_one_of(options.dither_mode, {"on", "off", "true", "false", "1", "0"})) {
+    if (output) {
+      *output = normalize_output("--dither must be on or off.") + '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  if (parser.isSet(mip_level_option)) {
+    const QString mip_key = options.mip_level.trimmed().toLower();
+    bool ok = false;
+    const int mip = mip_key.toInt(&ok);
+    if (mip_key != "all" && (!ok || mip < 0)) {
+      if (output) {
+        *output = normalize_output("--mip-level must be a non-negative integer or all.") + '\n' + parser.helpText();
+      }
+      return CliParseResult::ExitError;
+    }
+  }
+  if (parser.isSet(bsp_decompile_mode_option) &&
+      !option_one_of(options.bsp_decompile_mode, {"best", "geomonly", "entities", "hull"})) {
+    if (output) {
+      *output = normalize_output("--bsp-decompile-mode must be best, geomonly, entities, or hull.") +
+                '\n' + parser.helpText();
+    }
+    return CliParseResult::ExitError;
+  }
+  if (parser.isSet(video_frames_option) && !option_one_of(options.video_frames, {"png", "jpg", "jpeg"})) {
+    if (output) {
+      *output = normalize_output("--video-frames must be png or jpg.") + '\n' + parser.helpText();
     }
     return CliParseResult::ExitError;
   }
