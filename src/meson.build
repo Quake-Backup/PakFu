@@ -226,6 +226,7 @@ app_sources = files(
   'ui/main_window.cpp',
   'ui/file_dialog_utils.cpp',
   'ui/file_associations_dialog.cpp',
+  'ui/game_icons.cpp',
   'ui/game_set_dialog.cpp',
   'ui/game_set_editor_dialog.cpp',
   'ui/preferences_tab.cpp',

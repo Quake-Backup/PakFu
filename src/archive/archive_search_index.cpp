@@ -46,7 +46,8 @@ namespace {
 [[nodiscard]] bool is_model_ext(const QString& ext) {
 	return ext == "mdl" || ext == "md2" || ext == "md3" || ext == "mdc" || ext == "md4" ||
 	       ext == "mdr" || ext == "skb" || ext == "skd" || ext == "mdm" || ext == "glm" ||
-	       ext == "iqm" || ext == "md5mesh" || ext == "tan" || ext == "fm" || ext == "lwo" || ext == "obj";
+	       ext == "iqm" || ext == "md5mesh" || ext == "tan" || ext == "fm" || ext == "lwo" ||
+	       ext == "blwo" || ext == "obj";
 }
 
 [[nodiscard]] QStringList dependency_hints_for_path(const QString& path) {

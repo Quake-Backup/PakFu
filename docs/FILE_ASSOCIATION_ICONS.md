@@ -62,6 +62,7 @@ PakFu uses a per-extension icon set for managed archive, image, video, audio, mo
 | Model | `.md5mesh` | `#00838F` |
 | Model | `.tan` | `#6D4C41` |
 | Model | `.lwo` | `#7CB342` |
+| Model | `.blwo` | `#689F38` |
 | Model | `.obj` | `#F57C00` |
 | Asset | `.cfg` | `#455A64` |
 | Asset | `.shader` | `#6A1B9A` |

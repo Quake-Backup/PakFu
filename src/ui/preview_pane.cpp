@@ -1288,7 +1288,7 @@ void PreviewPane::build_ui() {
 	stack_->addWidget(bsp_page_);
 	rebuild_bsp_widget();
 
-	// Model page (MDL/MD2/MD3/IQM/MD5/LWO/OBJ).
+	// Model page (MDL/MD2/MD3/IQM/MD5/LWO/BLWO/OBJ).
 	model_page_ = new QWidget(stack_);
 	auto* model_layout = new QVBoxLayout(model_page_);
 	model_layout->setContentsMargins(0, 0, 0, 0);

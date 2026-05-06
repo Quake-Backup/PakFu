@@ -73,6 +73,31 @@ void append_u32_be(QByteArray* bytes, quint32 value) {
 	bytes->append(static_cast<char>(value & 0xFFu));
 }
 
+void append_i32_be(QByteArray* bytes, qint32 value) {
+	append_u32_be(bytes, static_cast<quint32>(value));
+}
+
+void append_u16_be(QByteArray* bytes, quint16 value) {
+	bytes->append(static_cast<char>((value >> 8u) & 0xFFu));
+	bytes->append(static_cast<char>(value & 0xFFu));
+}
+
+void append_blwo_bool(QByteArray* bytes, bool value) {
+	bytes->append(static_cast<char>(value ? 1 : 0));
+}
+
+void append_blwo_string(QByteArray* bytes, const QString& value) {
+	const QByteArray utf8 = value.toUtf8();
+	append_i32_le(bytes, static_cast<qint32>(utf8.size()));
+	bytes->append(utf8);
+}
+
+void append_vec3_le(QByteArray* bytes, float x, float y, float z) {
+	append_f32_le(bytes, x);
+	append_f32_le(bytes, y);
+	append_f32_le(bytes, z);
+}
+
 void write_u32_le(QByteArray* bytes, int offset, quint32 value) {
 	(*bytes)[offset + 0] = static_cast<char>(value & 0xFFu);
 	(*bytes)[offset + 1] = static_cast<char>((value >> 8u) & 0xFFu);
@@ -569,6 +594,93 @@ QByteArray one_triangle_fm(QString* error, const QString& skin_name = QStringLit
 	return fm;
 }
 
+QByteArray one_triangle_blwo(bool bfg_108 = false) {
+	const quint32 magic = (static_cast<quint32>('B') << 24u) | (static_cast<quint32>('R') << 16u) |
+	                      (static_cast<quint32>('M') << 8u) | (bfg_108 ? 108u : 110u);
+
+	QByteArray bytes;
+	append_u32_be(&bytes, magic);
+	append_i32_be(&bytes, 0);  // timestamp
+	append_i32_be(&bytes, 1);  // surfaces
+
+	append_i32_be(&bytes, 7);
+	append_blwo_string(&bytes, QStringLiteral("textures/fixture/tri"));
+	append_blwo_bool(&bytes, true);
+	append_vec3_le(&bytes, 0.0f, 0.0f, 0.0f);
+	append_vec3_le(&bytes, 1.0f, 1.0f, 0.0f);
+	if (bfg_108) {
+		append_i32_be(&bytes, 0);  // ambientViewCount
+	}
+	append_blwo_bool(&bytes, false);  // generateNormals
+	append_blwo_bool(&bytes, true);   // tangentsCalculated
+	append_blwo_bool(&bytes, true);   // perfectHull
+	append_blwo_bool(&bytes, false);  // referencedIndexes
+	append_i32_be(&bytes, 3);         // numVerts
+	append_i32_be(&bytes, 3);         // verts in file marker
+
+	const auto append_draw_vert = [&](float x, float y, float z, quint16 u, quint16 v) {
+		append_vec3_le(&bytes, x, y, z);
+		append_u16_be(&bytes, u);
+		append_u16_be(&bytes, v);
+		bytes.append(static_cast<char>(128));
+		bytes.append(static_cast<char>(128));
+		bytes.append(static_cast<char>(255));
+		bytes.append(static_cast<char>(0));
+		bytes.append(static_cast<char>(255));
+		bytes.append(static_cast<char>(128));
+		bytes.append(static_cast<char>(128));
+		bytes.append(static_cast<char>(255));
+		bytes.append(static_cast<char>(255));
+		bytes.append(static_cast<char>(255));
+		bytes.append(static_cast<char>(255));
+		bytes.append(static_cast<char>(255));
+		bytes.append(static_cast<char>(0));
+		bytes.append(static_cast<char>(0));
+		bytes.append(static_cast<char>(0));
+		bytes.append(static_cast<char>(0));
+	};
+
+	append_draw_vert(0.0f, 0.0f, 0.0f, 0x0000u, 0x0000u);
+	append_draw_vert(1.0f, 0.0f, 0.0f, 0x3C00u, 0x0000u);
+	append_draw_vert(0.0f, 1.0f, 0.0f, 0x0000u, 0x3C00u);
+
+	if (bfg_108) {
+		append_i32_be(&bytes, 0);  // prelight shadow verts
+	}
+
+	append_i32_be(&bytes, 3);
+	append_u16_be(&bytes, 0);
+	append_u16_be(&bytes, 1);
+	append_u16_be(&bytes, 2);
+	append_i32_be(&bytes, 0);  // silIndexes marker
+	append_i32_be(&bytes, 0);  // mirrored verts
+	append_i32_be(&bytes, 0);  // duplicate verts
+	if (bfg_108) {
+		append_i32_be(&bytes, 0);  // silhouette edges
+	}
+	append_blwo_bool(&bytes, false);
+	if (bfg_108) {
+		append_i32_be(&bytes, 0);
+		append_i32_be(&bytes, 0);
+		append_i32_be(&bytes, 0);
+	} else {
+		append_i32_be(&bytes, 0);  // MOC verts
+		append_i32_be(&bytes, 0);  // MOC indexes
+	}
+
+	append_vec3_le(&bytes, 0.0f, 0.0f, 0.0f);
+	append_vec3_le(&bytes, 1.0f, 1.0f, 0.0f);
+	append_i32_be(&bytes, 0);
+	append_i32_be(&bytes, 0);
+	append_i32_be(&bytes, 0);
+	append_blwo_string(&bytes, QStringLiteral("models/fixture/tri.lwo"));
+	for (int i = 0; i < 9; ++i) {
+		append_blwo_bool(&bytes, false);
+	}
+
+	return bytes;
+}
+
 QByteArray one_triangle_heretic2_bsp(bool converted_qbsp, const QString& texture_name, QString* error) {
 	constexpr int kQ2LumpCount = 19;
 	constexpr int kQ2HeaderSize = 8 + kQ2LumpCount * 8;
@@ -1009,6 +1121,26 @@ bool test_model_fixture(const QString& root, QString* error) {
 	    loaded_m32->surfaces[0].shader != "triangle.m32") {
 		set_error(error, "FM fixture did not preserve Heretic II M32 skin metadata.");
 		return false;
+	}
+
+	for (const auto& blwo_case : {qMakePair(QStringLiteral("triangle.blwo"), false),
+	                              qMakePair(QStringLiteral("triangle_bfg108.blwo"), true)}) {
+		const QString blwo_path = QDir(root).filePath(blwo_case.first);
+		const QByteArray blwo = one_triangle_blwo(blwo_case.second);
+		if (!write_file(blwo_path, blwo, error)) {
+			return false;
+		}
+
+		const std::optional<LoadedModel> loaded_blwo = load_model_file(blwo_path, error);
+		if (!loaded_blwo) {
+			return false;
+		}
+		if (loaded_blwo->format != "blwo" || loaded_blwo->mesh.vertices.size() != 3 ||
+		    loaded_blwo->mesh.indices.size() != 3 || loaded_blwo->surfaces.size() != 1 ||
+		    loaded_blwo->surfaces[0].shader != "textures/fixture/tri") {
+			set_error(error, QString("BLWO fixture loaded with unexpected geometry or material metadata: %1").arg(blwo_case.first));
+			return false;
+		}
 	}
 	return true;
 }

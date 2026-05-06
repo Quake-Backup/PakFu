@@ -69,6 +69,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTabWidget>
 #include <QTimeZone>
 #include <QBrush>
@@ -1161,6 +1162,48 @@ private:
   }
 };
 
+class PakListingItemDelegate final : public QStyledItemDelegate {
+public:
+  explicit PakListingItemDelegate(QObject* parent = nullptr) : QStyledItemDelegate(parent) {}
+
+  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+    QStyledItemDelegate::paint(painter, option, index);
+
+    const bool gallery_mode = option.widget && option.widget->property("pakfuGalleryMode").toBool();
+    if (!painter || !gallery_mode || !(option.state & QStyle::State_Selected)) {
+      return;
+    }
+
+    QColor outline = option.palette.color(QPalette::Highlight);
+    if (!outline.isValid()) {
+      outline = QColor(65, 125, 220);
+    }
+
+    QStyleOptionViewItem item_option(option);
+    initStyleOption(&item_option, index);
+    QStyle* item_style = option.widget ? option.widget->style() : QApplication::style();
+    QRect outline_rect = item_style
+                           ? item_style->subElementRect(QStyle::SE_ItemViewItemDecoration, &item_option, option.widget)
+                           : QRect();
+    if (!outline_rect.isValid()) {
+      const QSize icon_size = option.decorationSize.isValid() ? option.decorationSize : QSize(128, 128);
+      outline_rect = QRect(QPoint(0, 0), icon_size);
+      outline_rect.moveCenter(QPoint(option.rect.center().x(), option.rect.top() + icon_size.height() / 2));
+    }
+    outline_rect = outline_rect.adjusted(-5, -5, 5, 5).intersected(option.rect.adjusted(3, 3, -3, -3));
+    if (!outline_rect.isValid()) {
+      return;
+    }
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(outline, (option.state & QStyle::State_HasFocus) ? 3.0 : 2.0));
+    painter->drawRoundedRect(outline_rect, 6, 6);
+    painter->restore();
+  }
+};
+
 QModelIndex listing_source_index(const QModelIndex& view_index, const QSortFilterProxyModel* proxy) {
   if (!view_index.isValid() || !proxy) {
     return {};
@@ -1175,14 +1218,27 @@ QVector<QModelIndex> selected_listing_source_rows(const QAbstractItemView* view,
     return out;
   }
 
-  const QModelIndexList selected = view->selectionModel()->selectedRows(PakListingModel::NameColumn);
-  out.reserve(selected.size());
-  for (const QModelIndex& view_index : selected) {
+  QSet<int> source_rows;
+  const auto append_view_index = [&](const QModelIndex& view_index) {
     const QModelIndex source = listing_source_index(view_index, proxy);
-    if (source.isValid()) {
-      out.push_back(source);
+    if (!source.isValid() || source_rows.contains(source.row())) {
+      return;
     }
+    source_rows.insert(source.row());
+    out.push_back(source);
+  };
+
+  const QModelIndexList selected_rows = view->selectionModel()->selectedRows(PakListingModel::NameColumn);
+  out.reserve(selected_rows.size());
+  for (const QModelIndex& view_index : selected_rows) {
+    append_view_index(view_index);
   }
+  const QModelIndexList selected_indexes = view->selectionModel()->selectedIndexes();
+  out.reserve(out.size() + selected_indexes.size());
+  for (const QModelIndex& view_index : selected_indexes) {
+    append_view_index(view_index);
+  }
+
   std::sort(out.begin(), out.end(), [](const QModelIndex& a, const QModelIndex& b) {
     return a.row() < b.row();
   });
@@ -1704,7 +1760,8 @@ bool is_model_file_name(const QString& name) {
           ext == "fm" ||
           ext == "tan" ||
           ext == "obj" ||
-          ext == "lwo");
+          ext == "lwo" ||
+          ext == "blwo");
 }
 
 bool is_bsp_file_name(const QString& name) {
@@ -4718,9 +4775,11 @@ void PakTab::build_ui() {
   icon_view_->setModel(icon_proxy_);
   icon_view_->setModelColumn(PakListingModel::NameColumn);
   icon_view_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  icon_view_->setSelectionBehavior(QAbstractItemView::SelectRows);
   icon_view_->setSelectionRectVisible(true);
   icon_view_->setContextMenuPolicy(Qt::CustomContextMenu);
   icon_view_->setUniformItemSizes(true);
+  icon_view_->setItemDelegate(new PakListingItemDelegate(icon_view_));
   view_stack_->addWidget(icon_view_);
 
   connect(details_view_, &QTreeView::customContextMenuRequested, this, [this](const QPoint& pos) {
@@ -5023,6 +5082,19 @@ void PakTab::show_context_menu(QWidget* view, const QPoint& pos) {
     return;
   }
 
+  if (auto* item_view = qobject_cast<QAbstractItemView*>(view)) {
+    const QModelIndex index = item_view->indexAt(pos);
+    if (index.isValid() && item_view->selectionModel()) {
+      const QModelIndex name_index = index.siblingAtColumn(PakListingModel::NameColumn);
+      if (!item_view->selectionModel()->isSelected(name_index)) {
+        item_view->selectionModel()->select(name_index,
+                                            QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+      }
+      item_view->setCurrentIndex(name_index);
+      update_preview();
+    }
+  }
+
   const bool editable = is_editable();
   QMenu menu(this);
 
@@ -5212,12 +5284,12 @@ void PakTab::configure_icon_view() {
     case ViewMode::Gallery:
       mode = QListView::IconMode;
       icon = QSize(128, 128);
-      spacing = 0;
+      spacing = 8;
       {
         const QFontMetrics fm(icon_view_->font());
         const int text_lines = 2;
         const int text_h = fm.lineSpacing() * text_lines;
-        grid = QSize(icon.width() + 2, icon.height() + text_h + 2);
+        grid = QSize(icon.width() + 40, icon.height() + text_h + 28);
       }
       break;
     case ViewMode::Details:
@@ -5234,6 +5306,10 @@ void PakTab::configure_icon_view() {
   icon_view_->setFlow(flow);
   icon_view_->setSpacing(spacing);
   icon_view_->setGridSize(grid);
+  icon_view_->setProperty("pakfuGalleryMode", effective_view_ == ViewMode::Gallery);
+  if (icon_view_->viewport()) {
+    icon_view_->viewport()->update();
+  }
   update_drag_drop_interaction_state();
 }
 
@@ -10318,7 +10394,7 @@ void PakTab::update_preview() {
 
       // For multi-surface formats, try to extract per-surface textures referenced by the model so the model viewer can
       // auto-load them from the exported temp directory.
-      if (ext == "md3" || ext == "mdc" || ext == "md4" || ext == "mdr" || ext == "skb" || ext == "skd" || ext == "mdm" || ext == "glm" || ext == "md5mesh" || ext == "iqm" || ext == "fm" || ext == "tan" || ext == "obj" || ext == "lwo") {
+      if (ext == "md3" || ext == "mdc" || ext == "md4" || ext == "mdr" || ext == "skb" || ext == "skd" || ext == "mdm" || ext == "glm" || ext == "md5mesh" || ext == "iqm" || ext == "fm" || ext == "tan" || ext == "obj" || ext == "lwo" || ext == "blwo") {
         const QString normalized_model = normalize_pak_path(pak_path);
         const int slash = normalized_model.lastIndexOf('/');
         const QString model_dir_prefix = (slash >= 0) ? normalized_model.left(slash + 1) : QString();

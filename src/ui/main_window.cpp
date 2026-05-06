@@ -60,6 +60,7 @@
 #include "ui/preview_renderer.h"
 #include "ui/about_dialog.h"
 #include "ui/file_associations_dialog.h"
+#include "ui/game_icons.h"
 #include "ui/game_set_dialog.h"
 #include "ui/audio_viewer_window.h"
 #include "ui/file_dialog_utils.h"
@@ -943,6 +944,7 @@ ArchiveOpenChoiceResult prompt_archive_open_choice(QWidget* parent,
   struct InstallEntry {
     QString uid;
     QString label;
+    GameId game = GameId::Quake;
   };
   QVector<InstallEntry> entries;
   entries.reserve(installs.size());
@@ -952,7 +954,7 @@ ArchiveOpenChoiceResult prompt_archive_open_choice(QWidget* parent,
       continue;
     }
     const QString label = QString("%1  [%2]").arg(installation_primary_label(set), QDir::toNativeSeparators(target_dir));
-    entries.push_back({set.uid, label});
+    entries.push_back({set.uid, label, set.game});
   }
 
   QDialog dialog(parent);
@@ -988,12 +990,13 @@ ArchiveOpenChoiceResult prompt_archive_open_choice(QWidget* parent,
   auto* install_label = new QLabel(mw_tr("Target installation"), install_row);
   auto* install_combo = new QComboBox(install_row);
   install_combo->setMinimumWidth(420);
+  install_combo->setIconSize(GameIcons::combo_icon_size());
   install_layout->addWidget(install_label);
   install_layout->addWidget(install_combo, 1);
   layout->addWidget(install_row);
 
   for (const InstallEntry& entry : entries) {
-    install_combo->addItem(entry.label, entry.uid);
+    install_combo->addItem(GameIcons::icon(entry.game), entry.label, entry.uid);
   }
 
   int preferred_index = -1;
@@ -1306,6 +1309,7 @@ void MainWindow::setup_central() {
   auto* game_label = new QLabel(tr("Installation"), game_row);
   game_combo_ = new QComboBox(game_row);
   game_combo_->setMinimumWidth(280);
+  game_combo_->setIconSize(GameIcons::combo_icon_size());
   game_combo_->setToolTip(tr("Select the active installation"));
   game_label->setBuddy(game_combo_);
 
@@ -1600,7 +1604,7 @@ void MainWindow::open_file_dialog() {
   dialog.setWindowTitle(tr("Open File"));
   dialog.setFileMode(QFileDialog::ExistingFile);
   dialog.setNameFilters({
-    tr("Supported files (*.pak *.sin *.pk3 *.pk4 *.pkz *.zip *.resources *.wad *.wad2 *.wad3 *.pcx *.wal *.swl *.m8 *.m32 *.mip *.lmp *.dds *.ftx *.png *.bmp *.gif *.tga *.jpg *.jpeg *.tif *.tiff *.wav *.ogg *.mp3 *.idwav *.bik *.cin *.roq *.ogv *.mp4 *.mkv *.avi *.webm *.bsp *.map *.proc *.mdl *.md2 *.fm *.md3 *.mdc *.md4 *.mdr *.skb *.skd *.mdm *.glm *.iqm *.md5mesh *.tan *.lwo *.obj *.spr *.sp2 *.spr2 *.bk *.os *.cfg *.txt *.json *.shader *.ttf *.otf)"),
+    tr("Supported files (*.pak *.sin *.pk3 *.pk4 *.pkz *.zip *.resources *.wad *.wad2 *.wad3 *.pcx *.wal *.swl *.m8 *.m32 *.mip *.lmp *.dds *.ftx *.png *.bmp *.gif *.tga *.jpg *.jpeg *.tif *.tiff *.wav *.ogg *.mp3 *.idwav *.bik *.cin *.roq *.ogv *.mp4 *.mkv *.avi *.webm *.bsp *.map *.proc *.mdl *.md2 *.fm *.md3 *.mdc *.md4 *.mdr *.skb *.skd *.mdm *.glm *.iqm *.md5mesh *.tan *.lwo *.blwo *.obj *.spr *.sp2 *.spr2 *.bk *.os *.cfg *.txt *.json *.shader *.ttf *.otf)"),
     tr("Archives (*.pak *.sin *.pk3 *.pk4 *.pkz *.zip *.resources *.wad *.wad2 *.wad3)"),
     tr("All files (*.*)"),
   });
@@ -2373,7 +2377,7 @@ void MainWindow::rebuild_game_combo() {
     if (!set) {
       continue;
     }
-    game_combo_->addItem(installation_primary_label(*set), set->uid);
+    game_combo_->addItem(GameIcons::icon(set->game), installation_primary_label(*set), set->uid);
   }
 
   if (game_combo_->count() > 0) {

@@ -61,7 +61,7 @@ status, implementation notes, and evidence, use
 | Images and textures | `pcx`, `wal`, `png`, `tga`, `jpg`, `jpeg`, `bmp`, `gif`, `tif`, `tiff`, `swl`, `m8`, `m32`, `mip`, `lmp`, `dds`, `ftx` |
 | Audio | `wav`, `ogg`, `mp3`, `idwav` |
 | Video and cinematics | `cin`, `roq`, `bik`, `ogv`, `mp4`, `mkv`, `avi`, `webm` |
-| Models | `mdl`, `md2`, `fm`, `md3`, `mdc`, `md4`, `mdr`, `skb`, `skd`, `mdm`, `glm`, `iqm`, `md5mesh`, `tan`, `obj`, `lwo` |
+| Models | `mdl`, `md2`, `fm`, `md3`, `mdc`, `md4`, `mdr`, `skb`, `skd`, `mdm`, `glm`, `iqm`, `md5mesh`, `tan`, `obj`, `lwo`, `blwo` |
 | Maps and compiled geometry | `bsp`, `proc`, `map` |
 | idTech inspectors | `spr`, `sp2`, `spr2`, `bk`, `os`, `dm2`, `aas`, `qvm`, `progs.dat`, `tag`, `mdx`, `mds`, `skc`, `ska`, `fontdat`, `ttf`, `otf` |
 | Text and scripts | `cfg`, `shader`, `menu`, `def`, `mtr`, `ent`, `qc`, `json`, `xml`, and similar plain-text assets |

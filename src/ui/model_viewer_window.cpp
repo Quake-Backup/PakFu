@@ -121,7 +121,7 @@ ModelViewerWindow::ModelViewerWindow(QWidget* parent) : QMainWindow(parent) {
 
 bool ModelViewerWindow::is_supported_model_ext(const QString& ext) {
 	static const QSet<QString> kModelExts = {
-		"mdl", "md2", "fm", "md3", "mdc", "md4", "mdr", "skb", "skd", "mdm", "glm", "iqm", "md5mesh", "tan", "obj", "lwo",
+		"mdl", "md2", "fm", "md3", "mdc", "md4", "mdr", "skb", "skd", "mdm", "glm", "iqm", "md5mesh", "tan", "obj", "lwo", "blwo",
 	};
 	return kModelExts.contains(ext.toLower());
 }

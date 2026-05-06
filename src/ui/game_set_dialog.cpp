@@ -14,12 +14,14 @@
 #include <QMessageBox>
 #include <QModelIndex>
 #include <QPushButton>
+#include <QSize>
 #include <QStringList>
 #include <QStandardItem>
 #include <QStandardItemModel>
 #include <QVBoxLayout>
 
 #include "game/game_auto_detect.h"
+#include "ui/game_icons.h"
 #include "ui/game_set_editor_dialog.h"
 #include "ui/ui_icons.h"
 
@@ -143,6 +145,7 @@ void GameSetDialog::build_ui() {
   list_->setModel(list_model_);
   list_->setSelectionMode(QAbstractItemView::SingleSelection);
   list_->setAlternatingRowColors(true);
+  list_->setIconSize(GameIcons::list_icon_size());
   list_->setUniformItemSizes(true);
   list_->setAccessibleName(tr("Installations"));
   list_->setAccessibleDescription(tr("Choose the game installation to open."));
@@ -235,6 +238,7 @@ void GameSetDialog::refresh_list() {
       continue;
     }
     auto* item = new QStandardItem(installation_list_label(*set));
+    item->setIcon(GameIcons::icon(set->game));
     item->setEditable(false);
     item->setData(set->uid, Qt::UserRole);
     item->setToolTip(detail_tooltip_for(*set));

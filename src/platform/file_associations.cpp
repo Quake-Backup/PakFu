@@ -109,6 +109,7 @@ const QVector<AssociationSpec>& association_specs() {
 	  {"md5mesh", "MD5MESH Model", QColor("#00838F"), AssociationCategory::Model},
 	  {"tan", "TAN Model", QColor("#6D4C41"), AssociationCategory::Model},
 	  {"lwo", "LWO Model", QColor("#7CB342"), AssociationCategory::Model},
+	  {"blwo", "BLWO Model", QColor("#689F38"), AssociationCategory::Model},
 	  {"obj", "OBJ Model", QColor("#F57C00"), AssociationCategory::Model},
 	  {"cfg", "CFG Script", QColor("#455A64"), AssociationCategory::Asset},
 	  {"shader", "Shader Script", QColor("#6A1B9A"), AssociationCategory::Asset},

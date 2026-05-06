@@ -27,6 +27,7 @@
 #include <QVariant>
 #include <QVBoxLayout>
 
+#include "ui/game_icons.h"
 #include "ui/ui_icons.h"
 
 namespace {
@@ -349,6 +350,7 @@ void WorkspaceTab::build_ui() {
 	                                   {wt("Installation"), wt("Game"), wt("Root"), wt("Default Folder"), wt("State")});
 	installations_table_->setModel(installations_model_);
 	tune_table(installations_table_, wt("Installations table"));
+	installations_table_->setIconSize(GameIcons::list_icon_size());
 	installations_table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
 	installations_table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
 	installations_table_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
@@ -532,8 +534,12 @@ void WorkspaceTab::populate_installations() {
 		if (status.isEmpty()) {
 			status.push_back(wt("Ready"));
 		}
-		installations_model_->setItem(row, 0, make_item(installation_name(set)));
-		installations_model_->setItem(row, 1, make_item(game_display_name(set.game)));
+		auto* install_item = make_item(installation_name(set));
+		install_item->setIcon(GameIcons::icon(set.game));
+		installations_model_->setItem(row, 0, install_item);
+		auto* game_item = make_item(game_display_name(set.game));
+		game_item->setIcon(GameIcons::icon(set.game));
+		installations_model_->setItem(row, 1, game_item);
 		installations_model_->setItem(row, 2, make_item(native_or_empty(set.root_dir)));
 		installations_model_->setItem(row, 3, make_item(native_or_empty(set.default_dir)));
 		installations_model_->setItem(row, 4, make_item(status.join(", ")));

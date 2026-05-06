@@ -227,6 +227,38 @@ bool click_view_row(QAbstractItemView* view, int row, Qt::KeyboardModifiers modi
   return true;
 }
 
+bool click_view_index_center(QAbstractItemView* view, int row, Qt::KeyboardModifiers modifiers, QString* error) {
+  if (!view) {
+    if (error) {
+      *error = "View not found.";
+    }
+    return false;
+  }
+  const QModelIndex index = view_row_index(view, row);
+  if (!index.isValid()) {
+    if (error) {
+      *error = QString("Row %1 not found.").arg(row);
+    }
+    return false;
+  }
+
+  view->scrollTo(index);
+  pump_events();
+  const QRect rect = view->visualRect(index);
+  if (!rect.isValid()) {
+    if (error) {
+      *error = QString("Row %1 has invalid visual rect.").arg(row);
+    }
+    return false;
+  }
+
+  QWidget* vp = view->viewport();
+  const QPoint center(std::clamp(rect.center().x(), 2, qMax(2, vp->width() - 3)),
+                      std::clamp(rect.center().y(), 2, qMax(2, vp->height() - 3)));
+  send_left_click(vp, center, modifiers);
+  return true;
+}
+
 QPoint find_empty_point(QAbstractItemView* view) {
   if (!view || !view->viewport()) {
     return {};
@@ -450,6 +482,41 @@ int run_practical_archive_ops_qa() {
               marquee_ok && after_marquee >= 2,
               marquee_ok ? QString("selected=%1 expected>=2").arg(after_marquee)
                          : "could not find drag points in icon view");
+
+    const bool switched_to_gallery = trigger_action_by_text(&tab, "Gallery");
+    icons->setFocus();
+    icons->clearSelection();
+    pump_events(4);
+
+    QString gallery_error;
+    const bool gallery_click_ok = switched_to_gallery &&
+                                  click_view_index_center(icons, 0, Qt::NoModifier, &gallery_error);
+    bool gallery_is_dir = false;
+    const QString gallery_selected_path = tab.selected_pak_path(&gallery_is_dir);
+    const int after_gallery_click = selected_row_count(icons);
+    add_check(&checks,
+              "Single-click selection in gallery view",
+              gallery_click_ok && after_gallery_click == 1 && !gallery_selected_path.isEmpty(),
+              gallery_click_ok
+                ? QString("selected=%1 path=%2").arg(after_gallery_click).arg(gallery_selected_path)
+                : (switched_to_gallery ? gallery_error : "unable to switch to Gallery action"));
+
+    const QModelIndex item_only_index = view_row_index(icons, qMin(1, icon_items - 1));
+    icons->clearSelection();
+    if (item_only_index.isValid() && icons->selectionModel()) {
+      icons->selectionModel()->select(item_only_index, QItemSelectionModel::ClearAndSelect);
+      icons->setCurrentIndex(item_only_index);
+    }
+    pump_events();
+
+    bool gallery_item_only_is_dir = false;
+    const QString gallery_item_only_path = tab.selected_pak_path(&gallery_item_only_is_dir);
+    add_check(&checks,
+              "Gallery item selection resolves to selected path",
+              item_only_index.isValid() && !gallery_item_only_path.isEmpty(),
+              item_only_index.isValid()
+                ? QString("path=%1").arg(gallery_item_only_path)
+                : "unable to select gallery item index");
   }
 
   PakTab interaction_tab(PakTab::Mode::NewPak, QString());

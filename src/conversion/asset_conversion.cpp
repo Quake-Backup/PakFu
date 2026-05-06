@@ -62,7 +62,7 @@ bool is_archive_name(const QString& name) {
 
 bool is_model_name(const QString& name) {
 	static const QSet<QString> kExts = {
-		"3ds", "ase", "dpm", "fm", "glm", "iqm", "lwo", "md2", "md3", "md4", "md5mesh", "mdc",
+		"3ds", "ase", "blwo", "dpm", "fm", "glm", "iqm", "lwo", "md2", "md3", "md4", "md5mesh", "mdc",
 		"mdl", "mdm", "mdr", "obj", "skb", "skd", "smd", "tan",
 	};
 	return contains_ext(kExts, name);

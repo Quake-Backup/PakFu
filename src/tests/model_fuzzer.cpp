@@ -27,6 +27,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 	       "tan",
 	       "obj",
 	       "lwo",
+	       "blwo",
 	     }) {
 		auto file = write_fuzz_input_file(bytes, suffix);
 		if (!file) {

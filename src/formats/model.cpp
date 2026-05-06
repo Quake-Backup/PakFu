@@ -7912,6 +7912,540 @@ std::optional<LoadedModel> load_lwo(const QString& file_path, QString* error) {
   compute_bounds(&out.mesh);
   return out;
 }
+
+struct BlwoCursor {
+  const QByteArray* data = nullptr;
+  int pos = 0;
+
+  [[nodiscard]] bool can_read(qint64 n) const {
+    if (!data || n < 0 || pos < 0 || pos > data->size()) {
+      return false;
+    }
+    return n <= static_cast<qint64>(data->size() - pos);
+  }
+
+  bool skip(qint64 n) {
+    if (!can_read(n) || n > std::numeric_limits<int>::max()) {
+      return false;
+    }
+    pos += static_cast<int>(n);
+    return true;
+  }
+
+  bool read_u8(quint8* out) {
+    if (!can_read(1) || !out) {
+      return false;
+    }
+    *out = static_cast<quint8>((*data)[pos]);
+    ++pos;
+    return true;
+  }
+
+  bool read_u16_be(quint16* out) {
+    if (!can_read(2) || !out) {
+      return false;
+    }
+    const quint8 b0 = static_cast<quint8>((*data)[pos + 0]);
+    const quint8 b1 = static_cast<quint8>((*data)[pos + 1]);
+    *out = static_cast<quint16>((static_cast<quint16>(b0) << 8u) | static_cast<quint16>(b1));
+    pos += 2;
+    return true;
+  }
+
+  bool read_u32_be(quint32* out) {
+    if (!can_read(4) || !out) {
+      return false;
+    }
+    const quint8 b0 = static_cast<quint8>((*data)[pos + 0]);
+    const quint8 b1 = static_cast<quint8>((*data)[pos + 1]);
+    const quint8 b2 = static_cast<quint8>((*data)[pos + 2]);
+    const quint8 b3 = static_cast<quint8>((*data)[pos + 3]);
+    *out = (static_cast<quint32>(b0) << 24u) | (static_cast<quint32>(b1) << 16u) |
+           (static_cast<quint32>(b2) << 8u) | static_cast<quint32>(b3);
+    pos += 4;
+    return true;
+  }
+
+  bool read_i32_be(qint32* out) {
+    quint32 v = 0;
+    if (!read_u32_be(&v) || !out) {
+      return false;
+    }
+    *out = static_cast<qint32>(v);
+    return true;
+  }
+
+  bool read_u32_le(quint32* out) {
+    if (!can_read(4) || !out) {
+      return false;
+    }
+    const quint8 b0 = static_cast<quint8>((*data)[pos + 0]);
+    const quint8 b1 = static_cast<quint8>((*data)[pos + 1]);
+    const quint8 b2 = static_cast<quint8>((*data)[pos + 2]);
+    const quint8 b3 = static_cast<quint8>((*data)[pos + 3]);
+    *out = static_cast<quint32>(b0) | (static_cast<quint32>(b1) << 8u) |
+           (static_cast<quint32>(b2) << 16u) | (static_cast<quint32>(b3) << 24u);
+    pos += 4;
+    return true;
+  }
+
+  bool read_i32_le(qint32* out) {
+    quint32 v = 0;
+    if (!read_u32_le(&v) || !out) {
+      return false;
+    }
+    *out = static_cast<qint32>(v);
+    return true;
+  }
+
+  bool read_f32_le(float* out) {
+    quint32 bits = 0;
+    if (!read_u32_le(&bits) || !out) {
+      return false;
+    }
+    static_assert(sizeof(float) == sizeof(quint32));
+    float f = 0.0f;
+    memcpy(&f, &bits, sizeof(float));
+    *out = f;
+    return true;
+  }
+
+  bool read_vec3_le(QVector3D* out) {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    if (!read_f32_le(&x) || !read_f32_le(&y) || !read_f32_le(&z) || !out) {
+      return false;
+    }
+    *out = QVector3D(x, y, z);
+    return true;
+  }
+
+  bool read_bool_be(bool* out) {
+    quint8 v = 0;
+    if (!read_u8(&v) || !out) {
+      return false;
+    }
+    *out = (v != 0);
+    return true;
+  }
+
+  bool read_id_string(QString* out) {
+    qint32 len = 0;
+    if (!read_i32_le(&len) || len < 0 || len > (1024 * 1024) || !can_read(len)) {
+      return false;
+    }
+    if (out) {
+      *out = QString::fromUtf8(data->constData() + pos, len);
+    }
+    pos += len;
+    return true;
+  }
+};
+
+float blwo_half_to_float(quint16 h) {
+  const int sign = (h & 0x8000u) ? -1 : 1;
+  const int exponent = static_cast<int>((h >> 10u) & 0x1Fu);
+  const int mantissa = static_cast<int>(h & 0x03FFu);
+  if (exponent == 0) {
+    if (mantissa == 0) {
+      return sign < 0 ? -0.0f : 0.0f;
+    }
+    return static_cast<float>(sign) * std::ldexp(static_cast<float>(mantissa) / 1024.0f, -14);
+  }
+  if (exponent == 31) {
+    return mantissa == 0 ? static_cast<float>(sign) * std::numeric_limits<float>::infinity()
+                         : std::numeric_limits<float>::quiet_NaN();
+  }
+  return static_cast<float>(sign) * std::ldexp(1.0f + (static_cast<float>(mantissa) / 1024.0f), exponent - 15);
+}
+
+float blwo_vertex_byte_to_float(quint8 v) {
+  return (static_cast<float>(v) * (2.0f / 255.0f)) - 1.0f;
+}
+
+// Binary render-model layout follows Doom 3 BFG/RBDOOM-3-BFG
+// idRenderModelStatic::LoadBinaryModel/WriteBinaryModel:
+// https://github.com/RobertBeckebans/RBDOOM-3-BFG/blob/babd04b3e4469c7b59f8a2e590d1f2775b0f116f/neo/renderer/Model.cpp
+std::optional<LoadedModel> load_blwo(const QString& file_path, QString* error) {
+  if (error) {
+    error->clear();
+  }
+
+  QFile f(file_path);
+  if (!f.open(QIODevice::ReadOnly)) {
+    if (error) {
+      *error = "Unable to open BLWO.";
+    }
+    return std::nullopt;
+  }
+  const QByteArray bytes = f.readAll();
+  if (bytes.isEmpty()) {
+    if (error) {
+      *error = "Empty BLWO.";
+    }
+    return std::nullopt;
+  }
+
+  constexpr quint32 kBlwoMagicBfg = (static_cast<quint32>('B') << 24u) | (static_cast<quint32>('R') << 16u) |
+                                    (static_cast<quint32>('M') << 8u) | 108u;
+  constexpr quint32 kBlwoMagicMoc = (static_cast<quint32>('B') << 24u) | (static_cast<quint32>('R') << 16u) |
+                                    (static_cast<quint32>('M') << 8u) | 110u;
+  constexpr int kMaxBlwoSurfaces = 65536;
+  constexpr int kMaxBlwoVerts = 65535;
+  constexpr int kMaxBlwoIndexes = 4 * 1024 * 1024;
+
+  auto fail = [&](const QString& message) -> std::optional<LoadedModel> {
+    if (error) {
+      *error = message;
+    }
+    return std::nullopt;
+  };
+
+  auto checked_count = [&](qint32 count, int max_count, const QString& label) -> bool {
+    if (count < 0 || count > max_count) {
+      if (error) {
+        *error = QString("BLWO has invalid %1 count.").arg(label);
+      }
+      return false;
+    }
+    return true;
+  };
+
+  BlwoCursor cur;
+  cur.data = &bytes;
+
+  quint32 magic = 0;
+  qint32 time_stamp = 0;
+  qint32 num_surfaces = 0;
+  if (!cur.read_u32_be(&magic) || !cur.read_i32_be(&time_stamp) || !cur.read_i32_be(&num_surfaces)) {
+    return fail("BLWO header is incomplete.");
+  }
+  Q_UNUSED(time_stamp);
+
+  const bool is_bfg_108 = (magic == kBlwoMagicBfg);
+  const bool is_moc_110 = (magic == kBlwoMagicMoc);
+  if (!is_bfg_108 && !is_moc_110) {
+    return fail(QString("Unsupported BLWO magic: 0x%1").arg(magic, 8, 16, QLatin1Char('0')));
+  }
+  if (!checked_count(num_surfaces, kMaxBlwoSurfaces, "surface")) {
+    return std::nullopt;
+  }
+
+  auto skip_items = [&](qint32 count, qint64 item_size, int max_count, const QString& label) -> bool {
+    if (!checked_count(count, max_count, label)) {
+      return false;
+    }
+    const qint64 total = static_cast<qint64>(count) * item_size;
+    if (!cur.skip(total)) {
+      if (error) {
+        *error = QString("BLWO %1 data is incomplete.").arg(label);
+      }
+      return false;
+    }
+    return true;
+  };
+
+  QVector<ModelVertex> vertices;
+  QVector<std::uint32_t> indices;
+  QVector<ModelSurface> surfaces;
+
+  for (int surface_index = 0; surface_index < num_surfaces; ++surface_index) {
+    qint32 surface_id = 0;
+    QString material_name;
+    bool has_geometry = false;
+    if (!cur.read_i32_be(&surface_id) || !cur.read_id_string(&material_name) || !cur.read_bool_be(&has_geometry)) {
+      return fail("BLWO surface header is incomplete.");
+    }
+    if (!has_geometry) {
+      continue;
+    }
+
+    QVector3D bounds_min;
+    QVector3D bounds_max;
+    if (!cur.read_vec3_le(&bounds_min) || !cur.read_vec3_le(&bounds_max)) {
+      return fail("BLWO surface bounds are incomplete.");
+    }
+    Q_UNUSED(bounds_min);
+    Q_UNUSED(bounds_max);
+
+    if (is_bfg_108) {
+      qint32 ambient_view_count = 0;
+      if (!cur.read_i32_be(&ambient_view_count)) {
+        return fail("BLWO ambient view count is incomplete.");
+      }
+      Q_UNUSED(ambient_view_count);
+    }
+
+    bool ignored_flag = false;
+    if (!cur.read_bool_be(&ignored_flag) || !cur.read_bool_be(&ignored_flag) ||
+        !cur.read_bool_be(&ignored_flag) || !cur.read_bool_be(&ignored_flag)) {
+      return fail("BLWO triangle-surface flags are incomplete.");
+    }
+
+    qint32 num_verts = 0;
+    qint32 verts_in_file = 0;
+    if (!cur.read_i32_be(&num_verts) || !cur.read_i32_be(&verts_in_file)) {
+      return fail("BLWO vertex counts are incomplete.");
+    }
+    if (!checked_count(num_verts, kMaxBlwoVerts, "vertex") ||
+        !checked_count(verts_in_file, kMaxBlwoVerts, "vertex marker")) {
+      return std::nullopt;
+    }
+
+    QVector<ModelVertex> surface_vertices;
+    const bool read_vertices = (verts_in_file > 0 && num_verts > 0);
+    if (read_vertices) {
+      surface_vertices.reserve(num_verts);
+      for (int i = 0; i < num_verts; ++i) {
+        QVector3D pos;
+        quint16 st_u = 0;
+        quint16 st_v = 0;
+        quint8 normal_bytes[4] = {0, 0, 255, 0};
+        quint8 scratch[4] = {0, 0, 0, 0};
+        if (!cur.read_vec3_le(&pos) || !cur.read_u16_be(&st_u) || !cur.read_u16_be(&st_v)) {
+          return fail("BLWO vertex data is incomplete.");
+        }
+        for (quint8& b : normal_bytes) {
+          if (!cur.read_u8(&b)) {
+            return fail("BLWO normal data is incomplete.");
+          }
+        }
+        for (quint8& b : scratch) {
+          if (!cur.read_u8(&b)) {
+            return fail("BLWO tangent data is incomplete.");
+          }
+        }
+        for (quint8& b : scratch) {
+          if (!cur.read_u8(&b)) {
+            return fail("BLWO color data is incomplete.");
+          }
+        }
+        for (quint8& b : scratch) {
+          if (!cur.read_u8(&b)) {
+            return fail("BLWO secondary color data is incomplete.");
+          }
+        }
+
+        QVector3D normal(blwo_vertex_byte_to_float(normal_bytes[0]),
+                         blwo_vertex_byte_to_float(normal_bytes[1]),
+                         blwo_vertex_byte_to_float(normal_bytes[2]));
+        if (std::isfinite(normal.x()) && std::isfinite(normal.y()) && std::isfinite(normal.z()) &&
+            normal.lengthSquared() > 0.000001f) {
+          normal.normalize();
+        } else {
+          normal = QVector3D(0.0f, 0.0f, 1.0f);
+        }
+
+        float u = blwo_half_to_float(st_u);
+        float v = blwo_half_to_float(st_v);
+        if (!std::isfinite(u)) {
+          u = 0.0f;
+        }
+        if (!std::isfinite(v)) {
+          v = 0.0f;
+        }
+
+        ModelVertex mv;
+        mv.px = pos.x();
+        mv.py = pos.y();
+        mv.pz = pos.z();
+        mv.nx = normal.x();
+        mv.ny = normal.y();
+        mv.nz = normal.z();
+        mv.u = u;
+        mv.v = v;
+        surface_vertices.push_back(mv);
+      }
+    }
+
+    if (is_bfg_108) {
+      qint32 prelight_count = 0;
+      if (!cur.read_i32_be(&prelight_count)) {
+        return fail("BLWO prelight vertex count is incomplete.");
+      }
+      if (!skip_items(prelight_count, 16, kMaxBlwoVerts, "prelight vertex")) {
+        return std::nullopt;
+      }
+    }
+
+    qint32 num_indexes = 0;
+    if (!cur.read_i32_be(&num_indexes)) {
+      return fail("BLWO index count is incomplete.");
+    }
+    if (!checked_count(num_indexes, kMaxBlwoIndexes, "index")) {
+      return std::nullopt;
+    }
+
+    QVector<quint16> surface_indexes;
+    if (num_indexes > 0) {
+      if (read_vertices) {
+        surface_indexes.reserve(num_indexes);
+        for (int i = 0; i < num_indexes; ++i) {
+          quint16 idx = 0;
+          if (!cur.read_u16_be(&idx)) {
+            return fail("BLWO index data is incomplete.");
+          }
+          surface_indexes.push_back(idx);
+        }
+      } else if (!cur.skip(static_cast<qint64>(num_indexes) * 2)) {
+        return fail("BLWO index data is incomplete.");
+      }
+    }
+
+    if (!surface_vertices.isEmpty() && surface_indexes.size() >= 3) {
+      QVector<std::uint32_t> surface_out;
+      surface_out.reserve((surface_indexes.size() / 3) * 3);
+      for (int i = 0; i + 2 < surface_indexes.size(); i += 3) {
+        const quint16 i0 = surface_indexes[i + 0];
+        const quint16 i1 = surface_indexes[i + 1];
+        const quint16 i2 = surface_indexes[i + 2];
+        if (static_cast<int>(i0) >= surface_vertices.size() || static_cast<int>(i1) >= surface_vertices.size() ||
+            static_cast<int>(i2) >= surface_vertices.size()) {
+          continue;
+        }
+        surface_out.push_back(static_cast<std::uint32_t>(i2));
+        surface_out.push_back(static_cast<std::uint32_t>(i1));
+        surface_out.push_back(static_cast<std::uint32_t>(i0));
+      }
+
+      if (!surface_out.isEmpty()) {
+        const std::uint32_t base_vertex = static_cast<std::uint32_t>(vertices.size());
+        if (static_cast<qint64>(vertices.size()) + surface_vertices.size() >
+            static_cast<qint64>(std::numeric_limits<std::uint32_t>::max())) {
+          return fail("BLWO model is too large.");
+        }
+        vertices += surface_vertices;
+
+        const int first_index = indices.size();
+        indices.reserve(indices.size() + surface_out.size());
+        for (std::uint32_t idx : surface_out) {
+          indices.push_back(base_vertex + idx);
+        }
+
+        const QString shader = material_name.trimmed();
+        ModelSurface surface;
+        surface.name = shader.isEmpty() ? QString("surface_%1").arg(surface_id) : shader;
+        surface.shader = shader;
+        surface.first_index = first_index;
+        surface.index_count = indices.size() - first_index;
+        surfaces.push_back(std::move(surface));
+      }
+    }
+
+    qint32 sil_index_marker = 0;
+    if (!cur.read_i32_be(&sil_index_marker)) {
+      return fail("BLWO silhouette-index marker is incomplete.");
+    }
+    if (sil_index_marker > 0 && !cur.skip(static_cast<qint64>(num_indexes) * 2)) {
+      return fail("BLWO silhouette-index data is incomplete.");
+    }
+    if (sil_index_marker < 0) {
+      return fail("BLWO has invalid silhouette-index marker.");
+    }
+
+    qint32 num_mirrored_verts = 0;
+    if (!cur.read_i32_be(&num_mirrored_verts)) {
+      return fail("BLWO mirrored-vertex count is incomplete.");
+    }
+    if (!skip_items(num_mirrored_verts, 4, kMaxBlwoVerts, "mirrored vertex")) {
+      return std::nullopt;
+    }
+
+    qint32 num_dup_verts = 0;
+    if (!cur.read_i32_be(&num_dup_verts)) {
+      return fail("BLWO duplicate-vertex count is incomplete.");
+    }
+    if (!skip_items(num_dup_verts, 8, kMaxBlwoVerts, "duplicate vertex")) {
+      return std::nullopt;
+    }
+
+    if (is_bfg_108) {
+      qint32 num_sil_edges = 0;
+      if (!cur.read_i32_be(&num_sil_edges)) {
+        return fail("BLWO silhouette-edge count is incomplete.");
+      }
+      if (!skip_items(num_sil_edges, 8, kMaxBlwoIndexes, "silhouette edge")) {
+        return std::nullopt;
+      }
+    }
+
+    bool has_dominant_tris = false;
+    if (!cur.read_bool_be(&has_dominant_tris)) {
+      return fail("BLWO dominant-triangle flag is incomplete.");
+    }
+    if (has_dominant_tris && !cur.skip(static_cast<qint64>(num_verts) * 16)) {
+      return fail("BLWO dominant-triangle data is incomplete.");
+    }
+
+    if (is_bfg_108) {
+      qint32 stub = 0;
+      if (!cur.read_i32_be(&stub) || !cur.read_i32_be(&stub) || !cur.read_i32_be(&stub)) {
+        return fail("BLWO BFG compatibility stubs are incomplete.");
+      }
+    }
+
+    if (is_moc_110) {
+      qint32 num_moc_verts = 0;
+      if (!cur.read_i32_be(&num_moc_verts)) {
+        return fail("BLWO MOC vertex count is incomplete.");
+      }
+      if (!skip_items(num_moc_verts, 16, kMaxBlwoVerts, "MOC vertex")) {
+        return std::nullopt;
+      }
+
+      qint32 num_moc_indexes = 0;
+      if (!cur.read_i32_be(&num_moc_indexes)) {
+        return fail("BLWO MOC index count is incomplete.");
+      }
+      if (!skip_items(num_moc_indexes, 4, kMaxBlwoIndexes, "MOC index")) {
+        return std::nullopt;
+      }
+    }
+  }
+
+  QVector3D model_bounds_min;
+  QVector3D model_bounds_max;
+  qint32 overlays_added = 0;
+  qint32 last_modified_frame = 0;
+  qint32 last_archived_frame = 0;
+  QString model_name;
+  if (!cur.read_vec3_le(&model_bounds_min) || !cur.read_vec3_le(&model_bounds_max) ||
+      !cur.read_i32_be(&overlays_added) || !cur.read_i32_be(&last_modified_frame) ||
+      !cur.read_i32_be(&last_archived_frame) || !cur.read_id_string(&model_name)) {
+    return fail("BLWO model footer is incomplete.");
+  }
+  Q_UNUSED(model_bounds_min);
+  Q_UNUSED(model_bounds_max);
+  Q_UNUSED(overlays_added);
+  Q_UNUSED(last_modified_frame);
+  Q_UNUSED(last_archived_frame);
+  Q_UNUSED(model_name);
+
+  bool model_flag = false;
+  for (int i = 0; i < 9; ++i) {
+    if (!cur.read_bool_be(&model_flag)) {
+      return fail("BLWO model flags are incomplete.");
+    }
+  }
+
+  if (vertices.isEmpty() || indices.isEmpty()) {
+    return fail("BLWO contains no drawable geometry.");
+  }
+  if (surfaces.isEmpty()) {
+    surfaces = {ModelSurface{QString("model"), QString(), 0, static_cast<int>(indices.size())}};
+  }
+
+  LoadedModel out;
+  out.format = "blwo";
+  out.frame_count = 1;
+  out.surface_count = std::max(1, static_cast<int>(surfaces.size()));
+  out.mesh.vertices = std::move(vertices);
+  out.mesh.indices = std::move(indices);
+  out.surfaces = std::move(surfaces);
+  compute_bounds(&out.mesh);
+  return out;
+}
 }  // namespace
 
 std::optional<LoadedModel> load_model_file(const QString& file_path, QString* error) {
@@ -7971,6 +8505,10 @@ std::optional<LoadedModel> load_model_file(const QString& file_path, QString* er
   if (ext == "lwo") {
     // LightWave Object (LWO2/LWO3)
     return finalize_loaded(load_lwo(info.absoluteFilePath(), error));
+  }
+  if (ext == "blwo") {
+    // Doom 3 BFG binary render model cache (.lwo -> .blwo).
+    return finalize_loaded(load_blwo(info.absoluteFilePath(), error));
   }
 
   if (error) {

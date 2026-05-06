@@ -10,7 +10,7 @@
   - Network
   - Widgets
   - OpenGL (Qt OpenGL helpers)
-  - OpenGLWidgets (model preview: MDL/MD2/MD3/MDC/MD4/MDR/SKB/SKD/MDM/GLM/IQM/MD5/LWO/OBJ)
+  - OpenGLWidgets (model preview: MDL/MD2/MD3/MDC/MD4/MDR/SKB/SKD/MDM/GLM/IQM/MD5/LWO/BLWO/OBJ)
   - Multimedia (audio/video playback via available backend codecs; prefers FFmpeg when available)
   - MultimediaWidgets (video output: QVideoWidget)
 - `pakfu_core` SDK consumers need Qt 6 Core and Gui; the remaining Qt modules
@@ -73,6 +73,7 @@
   - SKB/SKD: built-in loader (FAKK2/MOHAA/Elite Force skeletal meshes; weighted static reconstruction)
   - MDM: built-in loader (Enemy Territory skeletal mesh; companion `.mdx` skeletal data)
   - GLM: built-in loader (Ghoul2 mesh; companion `.gla` base pose when available)
+  - BLWO: built-in loader (Doom 3 BFG binary render-model cache with 16-bit BFG triangle indices, half-float UVs, and material hints; layout cross-checked against [RBDOOM-3-BFG](https://github.com/RobertBeckebans/RBDOOM-3-BFG/blob/babd04b3e4469c7b59f8a2e590d1f2775b0f116f/neo/renderer/Model.cpp))
 
 - BSP/map preview:
   - Heretic II: built-in Quake II-family BSP loader support for native `IBSP` maps and converted `QBSP` maps, including Heretic II texinfo flag detection, 64-byte converted texture names, and `.m32`/`.m8` texture lookup priority; format reference credited to [0lvin/heretic2](https://github.com/0lvin/heretic2)

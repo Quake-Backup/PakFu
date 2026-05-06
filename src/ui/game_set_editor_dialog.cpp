@@ -11,9 +11,11 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSize>
 #include <QVBoxLayout>
 
 #include "ui/file_dialog_utils.h"
+#include "ui/game_icons.h"
 #include "ui/ui_icons.h"
 
 namespace {
@@ -61,8 +63,9 @@ void GameSetEditorDialog::build_ui() {
   game_combo_ = new QComboBox(this);
   game_combo_->setAccessibleName(tr("Game"));
   game_combo_->setAccessibleDescription(tr("Game type for this installation."));
+  game_combo_->setIconSize(GameIcons::combo_icon_size());
   for (const GameId id : supported_game_ids()) {
-    game_combo_->addItem(game_display_name(id), static_cast<int>(id));
+    game_combo_->addItem(GameIcons::icon(id), game_display_name(id), static_cast<int>(id));
   }
   form->addRow(tr("Game"), game_combo_);
 
