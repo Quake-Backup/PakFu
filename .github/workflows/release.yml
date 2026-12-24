@@ -14,6 +14,7 @@ permissions:
 jobs:
   build:
     name: build-${{ matrix.os }}
+    timeout-minutes: 180
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -104,6 +105,7 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 14
           name: pakfu-${{ matrix.os }}
           path: |
             dist/*.zip
@@ -118,6 +120,7 @@ jobs:
 
   release:
     name: github-release
+    timeout-minutes: 180
     runs-on: ubuntu-latest
     needs: build
     steps:

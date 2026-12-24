@@ -60,4 +60,4 @@ jobs:
         run: meson compile -C builddir
 
       - name: Run Sanitized Tests
-        run: meson test -C builddir --print-errorlogs
+        run: meson test -C builddir --no-rebuild --print-errorlogs

@@ -24,6 +24,7 @@ concurrency:
 jobs:
   tag:
     if: github.actor != 'github-actions[bot]'
+    timeout-minutes: 180
     runs-on: ubuntu-latest
     outputs:
       tagged: ${{ steps.tag.outputs.tagged }}
@@ -82,6 +83,7 @@ jobs:
     needs: tag
     if: needs.tag.outputs.tagged == 'true'
     name: build-${{ matrix.os }}
+    timeout-minutes: 180
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -163,6 +165,7 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 14
           name: pakfu-${{ matrix.os }}
           path: |
             dist/*.zip
@@ -179,6 +182,7 @@ jobs:
     needs: [tag, build]
     if: needs.tag.outputs.tagged == 'true'
     name: github-release
+    timeout-minutes: 180
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

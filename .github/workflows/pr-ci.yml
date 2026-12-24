@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-ci-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event_name }}-pr-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -108,12 +108,12 @@ jobs:
       - name: Run Meson Tests (Windows)
         if: matrix.os == 'windows-latest'
         shell: pwsh
-        run: meson test -C builddir --print-errorlogs
+        run: meson test -C builddir --no-rebuild --print-errorlogs
 
       - name: Run Meson Tests (Unix)
         if: matrix.os != 'windows-latest'
         shell: bash
-        run: meson test -C builddir --print-errorlogs
+        run: meson test -C builddir --no-rebuild --print-errorlogs
 
       - name: Validate CLI Binary (Windows)
         if: matrix.os == 'windows-latest'
